@@ -50,6 +50,24 @@ export interface ItemPcm {
   /** Coluna D — quantidade, como está escrita ("4 UNIDADES", "27 METROS"). */
   quantidade: string;
   tipo: TipoItem;
+  /**
+   * Campos vindos da aba "PLANO DE CAMPOS" (plano de levantamento): substituem os campos do
+   * tipo. Só dados (sem função), para ir ao IndexedDB e ao backup como estão.
+   */
+  campos?: CampoPlano[];
+}
+
+/** Campo definido pelo plano de levantamento (ver `pcm/plano.ts`). */
+export interface CampoPlano {
+  id: string;
+  rotulo: string;
+  tipo: 'numero' | 'texto' | 'opcoes';
+  unidade?: string;
+  /** Faixa plausível (só número): fora dela, o item mostra um aviso. */
+  min?: number;
+  max?: number;
+  opcoes?: string[];
+  dica?: string;
 }
 
 export interface EquipamentoPcm {
@@ -75,4 +93,6 @@ export interface AbaPcm {
 
 export interface Pcm {
   abas: AbaPcm[];
+  /** Avisos da aba "PLANO DE CAMPOS" (linha que não achou item, tipo desconhecido…). */
+  avisos?: string[];
 }

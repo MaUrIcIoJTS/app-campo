@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { ItemDb, Medicao } from '../db/esquema.ts';
 import { proximoEquipamento } from '../dominio/busca.ts';
+import {
+  FILTROS_ESTADO,
+  passaNoFiltro,
+  resumoDoEquipamento,
+  type FiltroEstado,
+} from '../dominio/estado.ts';
 import { avisoDeEspaco } from '../dominio/fotos.ts';
 import {
   anotadoNosTambores,
@@ -13,6 +19,7 @@ import {
 } from '../dominio/guias.ts';
 import { avisosDoItem, itemDiverge } from '../dominio/medicao.ts';
 import { percentual, progressoItem, somarProgresso } from '../dominio/progresso.ts';
+import { AdicionarItem } from './AdicionarItem.tsx';
 import { CartaoItem, estadoDoItem, irParaItem, SeloDoItem } from './CartaoItem.tsx';
 import { useDados } from './dados.tsx';
 import { CroquiDaGuia } from './CroquiDaGuia.tsx';
@@ -49,6 +56,8 @@ interface Props {
   guia: string | undefined;
   /** Aba filtrada na lista ('' = todas): "Próximo equipamento" fica dentro dela. */
   abaFiltrada: string;
+  /** Filtro de estado da lista (ex.: pendentes): "Próximo equipamento" pula os outros. */
+  estadoFiltrado: FiltroEstado;
 }
 
 const SEM_ITENS: readonly ItemDb[] = [];
@@ -96,7 +105,7 @@ interface AoAbrir {
  * Roletes, Acionamento, Outros, Fotos e Notas. A guia aberta fica no endereço (o Android
  * recarregar a página depois da câmera volta nela) sem empilhar histórico.
  */
-export function TelaEquipamento({ id, guia: guiaPedida, abaFiltrada }: Props) {
+export function TelaEquipamento({ id, guia: guiaPedida, abaFiltrada, estadoFiltrado }: Props) {
   const { dados, erro, alterarMedicao, alterarNota } = useDados();
   const { espaco } = useEstadoFotos();
   const eq = dados?.equipamentos.find((e) => e.id === id);
@@ -259,7 +268,10 @@ export function TelaEquipamento({ id, guia: guiaPedida, abaFiltrada }: Props) {
         >
           <h2 class="guia-titulo">{TITULOS[guia] ?? atual.rotulo}</h2>
           {guia === 'pcm' ? (
-            <GuiaPcm itens={itens} medicoes={dados.medicoes} onItem={(i) => irAoItem(i)} />
+            <>
+              <GuiaPcm itens={itens} medicoes={dados.medicoes} onItem={(i) => irAoItem(i)} />
+              <AdicionarItem equipamentoId={id} itens={itens} onCriado={(i) => irAoItem(i)} />
+            </>
           ) : guia === 'fotos' ? (
             <GuiaFotos
               equipamento={{ id, nome: eq.tag ?? eq.nome }}
@@ -284,12 +296,18 @@ export function TelaEquipamento({ id, guia: guiaPedida, abaFiltrada }: Props) {
               />
             </section>
           ) : (
-            <ItensDaGuia
-              guia={atual}
-              itens={itens}
-              medicoes={dados.medicoes}
-              onMedicao={alterarMedicao}
-            />
+            <>
+              <ItensDaGuia
+                guia={atual}
+                itens={itens}
+                medicoes={dados.medicoes}
+                onMedicao={alterarMedicao}
+              />
+              {/* O que aparece em campo e o PCM não lista: no fim de "Outros". */}
+              {guia === 'outros' && (
+                <AdicionarItem equipamentoId={id} itens={itens} onCriado={(i) => irAoItem(i)} />
+              )}
+            </>
           )}
 
           {seguinte ? (
@@ -317,7 +335,11 @@ export function TelaEquipamento({ id, guia: guiaPedida, abaFiltrada }: Props) {
           ) : (
             <>
               <OQueFalta faltando={faltando} onGuia={(g) => abrirGuia(g, { doComeco: true })} />
-              <FimDaFicha equipamento={eq} abaFiltrada={abaFiltrada} />
+              <FimDaFicha
+                equipamento={eq}
+                abaFiltrada={abaFiltrada}
+                estadoFiltrado={estadoFiltrado}
+              />
             </>
           )}
         </section>
@@ -443,9 +465,11 @@ function GuiaPcm({
               <span class="pcm-linha-espec">
                 {i.origem === 'deduzido'
                   ? 'Não está no PCM — deduzido dos mancais'
-                  : i.especificacao || '—'}
+                  : i.origem === 'manual'
+                    ? `Criado em campo${i.especificacao ? ` — ${i.especificacao}` : ''}`
+                    : i.especificacao || '—'}
               </span>
-              {i.quantidade && i.origem !== 'deduzido' && (
+              {i.quantidade && i.origem === 'pcm' && (
                 <span class="pcm-linha-qtd">Qtd.: {i.quantidade}</span>
               )}
             </button>
@@ -507,13 +531,26 @@ function GuiaFotos({
 function FimDaFicha({
   equipamento,
   abaFiltrada,
+  estadoFiltrado,
 }: {
   equipamento: { id: string; aba: string };
   abaFiltrada: string;
+  estadoFiltrado: FiltroEstado;
 }) {
   const { dados } = useDados();
   if (!dados) return null;
-  const proximoEq = proximoEquipamento(dados.equipamentos, equipamento.id, abaFiltrada);
+  const aceita = (e: { id: string }) =>
+    passaNoFiltro(
+      resumoDoEquipamento(
+        e.id,
+        dados.itensPorEquipamento.get(e.id) ?? [],
+        dados.medicoes,
+        dados.fotosPorAlvo,
+      ),
+      estadoFiltrado,
+    );
+  const proximoEq = proximoEquipamento(dados.equipamentos, equipamento.id, abaFiltrada, aceita);
+  const nomeDoFiltro = FILTROS_ESTADO.find((f) => f.id === estadoFiltrado)?.rotulo.toLowerCase();
   return (
     <nav class="fim-ficha" aria-label="Próximo">
       {/* Quem vai de ficha em ficha não passa pela lista: o lembrete aparece aqui também. */}
@@ -535,13 +572,16 @@ function FimDaFicha({
           <span class="botao-sub">
             {proximoEq.tag ?? proximoEq.nome}
             {proximoEq.aba !== equipamento.aba && ` · ${proximoEq.aba}`}
+            {estadoFiltrado && ` · só ${nomeDoFiltro}`}
           </span>
         </a>
       ) : (
         <p class="suave">
-          {abaFiltrada
-            ? `Último equipamento de ${abaFiltrada}.`
-            : 'Este é o último equipamento do PCM.'}
+          {estadoFiltrado
+            ? `Nenhum outro equipamento ${nomeDoFiltro === 'sem foto' ? 'sem foto' : `em “${nomeDoFiltro}”`}${abaFiltrada ? ` em ${abaFiltrada}` : ''} depois deste.`
+            : abaFiltrada
+              ? `Último equipamento de ${abaFiltrada}.`
+              : 'Este é o último equipamento do PCM.'}
         </p>
       )}
       <a

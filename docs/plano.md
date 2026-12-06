@@ -13,18 +13,19 @@ Site: https://mauriciojts.github.io/app-campo/ (deploy automático a cada push n
 
 ## Estado das fases
 
-| Fase                                            | Situação                                                                                                                                                                                        |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0. Repositório, CI, Pages                       | ✅ feito                                                                                                                                                                                        |
-| 1. Banco, importação, lista, ficha (só leitura) | ✅ feito e **validado no celular em 24/10** (critérios 1 e 2)                                                                                                                                   |
-| 2. Ficha com medição                            | ✅ feito e **validado no celular em 24/10**                                                                                                                                                     |
-| 3. Fotos e desenhos SVG                         | ✅ desenhos validados (24/10); fotos feitas (24/10), **testar no celular**                                                                                                                      |
-| 4. Exportar, backup, restaurar, compartilhar    | ✅ feito (25/10); exportar e enviar pelo WhatsApp **validado no celular em 25/10** (critério 4); restaurar em outro aparelho **validado em 26/10** (critério 5)                                 |
-| Aparência e usabilidade em campo                | ✅ feito (25/10): telas de backup e restaurar, estado do aparelho, toast, letras pequenas, `.xlsx` formatado; **conferir no celular**                                                           |
-| Visual novo (Material 3) e ficha em guias       | ✅ feito, publicado (26/10, `58d01ce`) e **validado no celular em 26/10** ("funcionou corretamente")                                                                                            |
-| Mancal dos tambores nas linhas do PCM           | ✅ feito e publicado (26/10, `c1b2539`): a planilha preenche MANCAL/ROLAMENTO/BUCHA com o anotado nos tambores; exportação **conferida no celular em 26/10**                                    |
-| Croqui das medidas externas                     | 9 formatos publicados (26/10, `a42e522` e `c6b26a2`); conferidos no celular (27/10). Backup de antes do croqui: o app completa ao abrir (correção de 27/10, **sem push**); ver `docs/croqui.md` |
-| 5. Ensaio geral (critérios 1–5 no Android)      | a fazer                                                                                                                                                                                         |
+| Fase                                                           | Situação                                                                                                                                                                                        |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0. Repositório, CI, Pages                                      | ✅ feito                                                                                                                                                                                        |
+| 1. Banco, importação, lista, ficha (só leitura)                | ✅ feito e **validado no celular em 24/10** (critérios 1 e 2)                                                                                                                                   |
+| 2. Ficha com medição                                           | ✅ feito e **validado no celular em 24/10**                                                                                                                                                     |
+| 3. Fotos e desenhos SVG                                        | ✅ desenhos validados (24/10); fotos feitas (24/10), **testar no celular**                                                                                                                      |
+| 4. Exportar, backup, restaurar, compartilhar                   | ✅ feito (25/10); exportar e enviar pelo WhatsApp **validado no celular em 25/10** (critério 4); restaurar em outro aparelho **validado em 26/10** (critério 5)                                 |
+| Aparência e usabilidade em campo                               | ✅ feito (25/10): telas de backup e restaurar, estado do aparelho, toast, letras pequenas, `.xlsx` formatado; **conferir no celular**                                                           |
+| Visual novo (Material 3) e ficha em guias                      | ✅ feito, publicado (26/10, `58d01ce`) e **validado no celular em 26/10** ("funcionou corretamente")                                                                                            |
+| Mancal dos tambores nas linhas do PCM                          | ✅ feito e publicado (26/10, `c1b2539`): a planilha preenche MANCAL/ROLAMENTO/BUCHA com o anotado nos tambores; exportação **conferida no celular em 26/10**                                    |
+| Croqui das medidas externas                                    | 9 formatos publicados (26/10, `a42e522` e `c6b26a2`); conferidos no celular (27/10). Backup de antes do croqui: o app completa ao abrir (correção de 27/10, **sem push**); ver `docs/croqui.md` |
+| Melhorias de uso (filtros, item em campo, plano, cotas, ajuda) | feito na branch `melhorias-uso-campo` (05/12/2026), **testar no celular** — ver seção abaixo                                                                                                    |
+| 5. Ensaio geral (critérios 1–5 no Android)                     | a fazer                                                                                                                                                                                         |
 
 Se atrasar: os desenhos SVG (fase 3) e o `.zip` de fotos (fase 4) podem ficar para depois, porque
 o backup `.json` já leva as fotos. **Nunca cortar:** gravação automática, backup e restauração.
@@ -440,9 +441,15 @@ contraste já estava alto (texto secundário ~10:1 nos dois temas) e nenhum alvo
   (segundos + "mais novo"), "Preparar de novo" longe do "Baixar", toast preso à tela,
   "Pronto para baixar", tamanho fora do título, contagem sem backup, "Restaurar esta cópia" e erro
   ao apagar cópia avisado.
-- Testes novos: `planilha.test.ts` (formatação lida do XML, painel congelado, zip igual,
-  reexportação), `exportar.spec.ts` (tabela da prévia, botão numa linha, barra de progresso,
-  `.xlsx` formatado no navegador), `importar.spec.ts` (toast no topo).
+- Filtros da lista ficam no `sessionStorage` (sobrevivem ao recarregar depois da câmera). Item
+  criado em campo não apaga com foto ainda gravando. Valor de campo que o plano não tem mais
+  aparece no cartão ("Medidas de campos que o plano não tem mais"). Revisão do
+  `revisor-de-campo` (05/12) aplicada; ficou de fora: rascunho do "Adicionar item" em
+  `sessionStorage` (pouco texto).
+
+Testes novos: `planilha.test.ts` (formatação lida do XML, painel congelado, zip igual,
+reexportação), `exportar.spec.ts` (tabela da prévia, botão numa linha, barra de progresso,
+`.xlsx` formatado no navegador), `importar.spec.ts` (toast no topo).
 
 Ficou para depois (opcional): "Medido" com um campo por linha na planilha (muda o texto
 exportado); manter a formatação original do PCM (exigiria editar o `.xls` binário).
@@ -591,6 +598,74 @@ sol** e **de luva**.
    aparece no topo e não cobre "Trocar o PCM"/"Tema".
 
 Anote o que ficou pequeno, apagado ao sol, difícil de achar ou de tocar de luva (tela e tema).
+
+## Melhorias de uso em campo (05/12/2026, branch `melhorias-uso-campo`)
+
+Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testado em 360 px.
+
+1. **Filtro por estado na lista** (`dominio/estado.ts`): Todos / Pendentes / Divergem / Sem foto /
+   Feitos, com a contagem do recorte (busca + aba). "Próximo equipamento" respeita o filtro
+   ("· só pendentes"): antes de sair da fábrica, "Pendentes" mostra o que falta.
+2. **Adicionar item** (`dominio/itemManual.ts`, `ui/AdicionarItem.tsx`): na guia PCM e no fim de
+   "Outros". `origem: 'manual'`, id `<equip>:manual-<sufixo>`, o tipo sai do nome ("MOTOR …" ganha
+   os campos de motor). Grava com `durability: 'strict'` antes de aparecer. Apagar só sem medida
+   nem foto (conferido na transação). Reimportar o PCM: segue o equipamento, mesmo id, nunca casa
+   com linha do PCM de mesmo nome. Exporta na aba "Fora do PCM". Sem versão nova do banco.
+3. **"Sem acesso" e "≈ Estimado" em todo campo** (antes só no croqui), atrás do "⋯" na linha do
+   campo (aberto ou já marcado; nada muda de lugar sem pedir). Mesmo texto gravado ("sem acesso",
+   "≈ 658"); o estimado dá "Δ ≈ …" na tela e na planilha; "≈" só em campo numérico; o "próximo" do teclado pula campo
+   travado.
+4. **Aba "PLANO DE CAMPOS"** (`dominio/pcm/plano.ts`): "PLANO DE CAMPOS" numa das 5 primeiras
+   linhas (ou só o cabeçalho com EQUIPAMENTO, CAMPO e TIPO); aba do PCM nunca conta; cabeçalho
+   EQUIPAMENTO | ITEM | CAMPO | TIPO | UNIDADE | MÍN | MÁX | OPÇÕES | DICA; EQUIPAMENTO = coluna A
+   do PCM, ITEM = coluna B. Dá campos tipados ao item (`ItemPcm.campos`, só dados). **Use sempre
+   `templateDoItem(item)`**, nunca `TEMPLATES[item.tipo]`, para ler os campos de um item. Fora da
+   faixa MÍN–MÁX: aviso no item. A exportação não mexe na aba do plano; reimportar dá o mesmo PCM.
+   Avisos de leitura (tipo desconhecido, item que não existe) aparecem na prévia da importação.
+5. **Cotas na foto** (`dominio/marcas.ts`): "Marcar cotas" na foto ampliada — dois toques = uma
+   cota A, B, C… com medida opcional. Dado em `Foto.marcas` (frações 0–1); o JPEG nunca muda.
+   Gravação: fila em `ui/fotos.ts` (`pedirMarcas`/`descarregarMarcas`), cota nova na hora, medida
+   300 ms depois da última tecla, descarrega ao fechar e ao esconder o app. Se não gravar, fica
+   na fila ("⚠ Cotas não salvas" na miniatura), o diálogo reabre com ela e tenta de novo; com
+   pendência, `emOperacaoCritica` (via `registrarPendencia`) segura atualizar/importar/restaurar.
+   "Desfazer" vira "Refazer X" até a próxima cota. O `.zip` leva também
+   `<nome>_COTAS.jpg` com as cotas desenhadas (`exportar/fotoComCotas.ts`). Backup leva e valida.
+6. **Exemplo e primeiros passos** (`dominio/exemplo.ts`, `exportar/exemplo.ts`): "Conhecer com um
+   exemplo" (`#/importar/exemplo`) importa um PCM inventado com uma aba de plano; a tela vazia
+   mostra os 3 passos (importar → medir → backup). Ao trocar o exemplo pelo PCM real, a prévia
+   oferece (desmarcado; as fotos não voltam) "Apagar o que medi e fotografei no exemplo" (`descartarDados`; o retrato
+   das medições fica em `meta`).
+7. **"?" do glossário** (`dominio/glossario.ts`, `ui/Ajuda.tsx`) ao lado do rótulo/nome que usa um
+   termo (LD/LE, fresado, lonas, bucha…). A explicação só entra na página quando abre.
+8. **Tela de Ajuda** (`#/ajuda`, "Ajuda e legenda" no rodapé): como usar, o que cada sinal quer
+   dizer (selos, ✓/✗, Não tem, Sem acesso, ≈, Δ, barra) e o glossário inteiro.
+
+Filtros da lista ficam no `sessionStorage` (sobrevivem ao recarregar depois da câmera). Item
+criado em campo não apaga com foto ainda gravando. Valor de campo que o plano não tem mais
+aparece no cartão ("Medidas de campos que o plano não tem mais"). Revisão do
+`revisor-de-campo` (05/12) aplicada. Revisão do PR #1 (06/12) aplicada: Δ ≈ na planilha, plano
+fora da A1, exemplo não apaga sem marcar, timeout do teste de fatias, ids de campo repetidos
+recusados no backup, sufixo UUID no item em campo, aviso de item em duas abas de plano. Ficou
+de fora: rascunho do "Adicionar item" em `sessionStorage` e "Refazer" da cota depois de fechar
+a foto (o desfazer já está gravado; nada se perde).
+
+Pacote principal: 56 kB gzip (limite 60). Vão em chunks à parte, no precache: Ajuda,
+Restaurar, definições do glossário, formulário "Adicionar item", desenho das cotas, cópia
+`_COTAS.jpg` e as linhas do exemplo (`sobDemanda` em `app.tsx`).
+
+Testes novos: `tests/unit/{estado,plano,marcas,glossario}.test.ts`, casos em `banco`, `backup`,
+`planilha` e `lista`; E2E `tests/e2e/{filtros,itemManual,plano,cotas,ajuda}.spec.ts`.
+
+### Roteiro — melhorias (no Android, ~15 min, sol e luva)
+
+1. Lista: tocar em "Pendentes", abrir um equipamento, ir até Notas: "Próximo equipamento · só
+   pendentes".
+2. Ficha → PCM → "Adicionar item" → "viga de apoio" → aparece em Outros, "Criado em campo".
+   Fechar o app à força e reabrir: o item está lá.
+3. Um campo: "Sem acesso" (campo apaga e trava); digitar valor → "≈ Estimado".
+4. Foto → ampliar → "Marcar cotas" → dois toques → medida 1510 → "Concluir" → "Fechar": selo
+   "1 cota" na miniatura. Exportar fotos (.zip): a original e a `_COTAS.jpg`.
+5. Celular sem PCM (ou outro perfil): "Conhecer com um exemplo" → XB-DT-01 → TRECHO 1.
 
 ## Modelos 3D no AutoCAD (proposta, 27/10)
 

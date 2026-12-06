@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Medicao } from '../db/esquema.ts';
 import { chavePerimetro, estadoDaCota } from '../dominio/croqui.ts';
-import { TEMPLATES } from '../dominio/templates/registro.ts';
+import { templateDoItem } from '../dominio/templates/registro.ts';
 import type { ItemPcm } from '../dominio/tipos.ts';
 import { idDoCampo } from './CampoCroqui.tsx';
 import { DesenhoNoAlto } from './DesenhoDaGuia.tsx';
@@ -36,7 +36,7 @@ function useDesenhosDoCroqui(): ModuloCroqui | 'erro' | null {
 /** O croqui no alto da guia "Exterior": letras com o estado de cada cota; tocar leva ao campo. */
 export function CroquiDaGuia({ item, medicao }: { item: ItemPcm; medicao: Medicao | undefined }) {
   const desenhos = useDesenhosDoCroqui();
-  const campos = TEMPLATES[item.tipo].campos.filter((c) => c.letra);
+  const campos = templateDoItem(item).campos.filter((c) => c.letra);
   const estados = Object.fromEntries(
     campos.map((c) => [
       c.letra!,

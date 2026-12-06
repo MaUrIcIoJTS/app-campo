@@ -9,15 +9,18 @@ import {
   registrarMedicao,
   registrarNota,
 } from '../db/edicao.ts';
-import type { Medicao } from '../db/esquema.ts';
+import type { ItemDb, Medicao } from '../db/esquema.ts';
 import {
+  apagarItemManual,
   carregarDados,
+  ItemComDados,
+  gravarItemManual,
   completarCroquis,
   marcarUltimoBackup,
   type Dados,
   type UltimoBackup,
 } from '../db/repositorio.ts';
-import { filaDeGravacao } from '../db/salvamento.ts';
+import { emOperacaoCritica, filaDeGravacao } from '../db/salvamento.ts';
 import { novaNota } from '../dominio/medicao.ts';
 import { CHAVE_RESTAURADO } from '../exportar/restaurar.ts';
 
@@ -32,6 +35,10 @@ interface ContextoDados {
   contarFoto: (alvoId: string, delta: 1 | -1) => void;
   /** Backup baixado/compartilhado agora: "Último backup: agora há pouco". */
   marcarBackup: (ultimo: UltimoBackup) => Promise<void>;
+  /** Item criado em campo: aparece na ficha só depois de gravado no disco. */
+  adicionarItem: (item: ItemDb) => Promise<void>;
+  /** Apaga um item criado em campo sem medida nem foto (`ItemComDados` se tiver). */
+  apagarItem: (item: ItemDb) => Promise<void>;
 }
 
 const Contexto = createContext<ContextoDados>({
@@ -42,6 +49,8 @@ const Contexto = createContext<ContextoDados>({
   alterarNota: () => {},
   contarFoto: () => {},
   marcarBackup: async () => {},
+  adicionarItem: async () => {},
+  apagarItem: async () => {},
 });
 
 /**
@@ -171,9 +180,68 @@ export function ProvedorDados({ children }: { children: ComponentChildren }) {
     [setDados],
   );
 
+  const adicionarItem = useCallback(
+    async (item: ItemDb) => {
+      await gravarItemManual(item);
+      const d = atualRef.current;
+      if (!d) return;
+      const lista = [...(d.itensPorEquipamento.get(item.equipamentoId) ?? []), item].sort(
+        (a, b) => a.ordem - b.ordem,
+      );
+      setDados({
+        ...d,
+        itensPorEquipamento: new Map(d.itensPorEquipamento).set(item.equipamentoId, lista),
+      });
+    },
+    [setDados],
+  );
+
+  const apagarItem = useCallback(
+    async (item: ItemDb) => {
+      // Medida ainda na fila chegaria ao banco depois: o banco confere com ela já gravada.
+      await filaDeGravacao.descarregar();
+      // Foto gravando (pode ser deste item): recusa; o técnico tenta depois do "Salvo".
+      if (emOperacaoCritica()) throw new ItemComDados();
+      await apagarItemManual(item.id);
+      const d = atualRef.current;
+      if (!d) return;
+      const lista = (d.itensPorEquipamento.get(item.equipamentoId) ?? []).filter(
+        (i) => i.id !== item.id,
+      );
+      const medicoes = new Map(d.medicoes);
+      medicoes.delete(item.id);
+      setDados({
+        ...d,
+        medicoes,
+        itensPorEquipamento: new Map(d.itensPorEquipamento).set(item.equipamentoId, lista),
+      });
+    },
+    [setDados],
+  );
+
   const valor = useMemo(
-    () => ({ dados, erro, recarregar, alterarMedicao, alterarNota, contarFoto, marcarBackup }),
-    [dados, erro, recarregar, alterarMedicao, alterarNota, contarFoto, marcarBackup],
+    () => ({
+      dados,
+      erro,
+      recarregar,
+      alterarMedicao,
+      alterarNota,
+      contarFoto,
+      marcarBackup,
+      adicionarItem,
+      apagarItem,
+    }),
+    [
+      dados,
+      erro,
+      recarregar,
+      alterarMedicao,
+      alterarNota,
+      contarFoto,
+      marcarBackup,
+      adicionarItem,
+      apagarItem,
+    ],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

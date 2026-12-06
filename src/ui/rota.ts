@@ -3,14 +3,17 @@ import { useEffect, useState } from 'preact/hooks';
 /** Rotas por hash: funcionam offline e no subcaminho do GitHub Pages sem config de servidor. */
 export type Rota =
   | { tela: 'lista' }
-  | { tela: 'importar' }
+  | { tela: 'importar'; exemplo?: boolean }
   | { tela: 'exportar' }
   | { tela: 'restaurar' }
+  | { tela: 'ajuda' }
   | { tela: 'equipamento'; id: string; guia?: string };
 
 export function lerRota(hash: string): Rota {
   const [, tela, param] = hash.replace(/^#\/?/, '').match(/^([^/]*)\/?(.*)$/) ?? [];
-  if (tela === 'importar') return { tela: 'importar' };
+  if (tela === 'importar')
+    return param === 'exemplo' ? { tela: 'importar', exemplo: true } : { tela: 'importar' };
+  if (tela === 'ajuda') return { tela: 'ajuda' };
   if (tela === 'exportar') return { tela: 'exportar' };
   if (tela === 'restaurar') return { tela: 'restaurar' };
   if (tela === 'equipamento' && param) {
@@ -26,6 +29,9 @@ export function lerRota(hash: string): Rota {
 export const rotas = {
   lista: '#/',
   importar: '#/importar',
+  /** Importa o PCM de exemplo (inventado) para conhecer o app. */
+  importarExemplo: '#/importar/exemplo',
+  ajuda: '#/ajuda',
   exportar: '#/exportar',
   restaurar: '#/restaurar',
   equipamento: (id: string, guia?: string) =>

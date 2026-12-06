@@ -9,6 +9,8 @@ import type {
   NotaEquipamento,
 } from './esquema.ts';
 import { croquisQueFaltam } from '../dominio/croqui.ts';
+import type { Marca } from '../dominio/marcas.ts';
+import { medicaoVazia } from '../dominio/itemManual.ts';
 import type { Pcm } from '../dominio/tipos.ts';
 import {
   planejarReimportacao,
@@ -61,6 +63,11 @@ export interface PreviaImportacao {
   existentes: { medicoes: number; fotos: number; notas: number };
   /** Ids com dado do usuário quando a prévia foi feita — conferidos de novo ao gravar. */
   idsComDados: string[];
+  /**
+   * Trocando o PCM de EXEMPLO pelo real, com a confirmação do técnico: o que foi medido e
+   * fotografado no exemplo é apagado (não vira "Fora do PCM atual" no PCM do cliente).
+   */
+  descartarDados?: boolean;
 }
 
 /** O usuário (ou a fila) gravou algo entre a prévia e a confirmação: refazer a prévia. */
@@ -98,7 +105,11 @@ async function tudoOuNada(
 }
 
 /** Calcula o que a importação vai fazer, sem gravar nada. */
-export async function previaImportacao(pcm: Pcm, importacaoId: string): Promise<PreviaImportacao> {
+export async function previaImportacao(
+  pcm: Pcm,
+  importacaoId: string,
+  { descartarDados = false }: { descartarDados?: boolean } = {},
+): Promise<PreviaImportacao> {
   const db = await banco();
   const [equipamentos, itens, comDados, medicoes, fotos, notas] = await Promise.all([
     db.getAll('equipamentos'),
@@ -108,13 +119,25 @@ export async function previaImportacao(pcm: Pcm, importacaoId: string): Promise<
     db.count('fotos'),
     db.count('notas'),
   ]);
-  const plano = planejarReimportacao(
-    { equipamentos, itens },
-    registrosDoPcm(pcm, importacaoId),
-    comDados,
-    importacaoId,
-  );
-  return { plano, existentes: { medicoes, fotos, notas }, idsComDados: [...comDados].sort() };
+  const plano = descartarDados
+    ? planejarReimportacao(
+        { equipamentos: [], itens: [] },
+        registrosDoPcm(pcm, importacaoId),
+        new Set(),
+        importacaoId,
+      )
+    : planejarReimportacao(
+        { equipamentos, itens },
+        registrosDoPcm(pcm, importacaoId),
+        comDados,
+        importacaoId,
+      );
+  return {
+    plano,
+    existentes: { medicoes, fotos, notas },
+    idsComDados: [...comDados].sort(),
+    ...(descartarDados && { descartarDados: true }),
+  };
 }
 
 /**
@@ -168,6 +191,13 @@ export async function gravarImportacao(
     });
     const retratos = (await meta.getAllKeys()).filter((k) => k.startsWith('retrato:')).sort();
     for (const k of retratos.slice(0, -RETRATOS_MANTIDOS)) await meta.delete(k);
+
+    // Exemplo → PCM real, com confirmação: as medidas do exemplo ficam só no retrato acima.
+    if (previa.descartarDados) {
+      await medicoes.clear();
+      await notas.clear();
+      await fotos.clear();
+    }
 
     // 1) Lê tudo que vai mudar de id ANTES de escrever (os remapeamentos podem se encadear).
     const origem = await Promise.all(
@@ -273,6 +303,43 @@ export async function salvarNota(nota: NotaEquipamento): Promise<void> {
   await (await banco()).put('notas', nota);
 }
 
+/** Item criado em campo (não está no PCM): grava no disco antes de aparecer na ficha. */
+export async function gravarItemManual(item: ItemDb): Promise<void> {
+  if (item.origem !== 'manual') throw new Error('Só item criado em campo.');
+  const tx = (await banco()).transaction('itens', 'readwrite', { durability: 'strict' });
+  tx.done.catch(() => {}); // se abortar (banco cheio), o erro vem pelo await abaixo
+  await tx.store.put(item);
+  await tx.done;
+}
+
+/** O item tem medida, observação ou foto: apagar perderia dado. */
+export class ItemComDados extends Error {
+  constructor() {
+    super('O item tem medida ou foto.');
+    this.name = 'ItemComDados';
+  }
+}
+
+/**
+ * Apaga um item criado em campo — só se ele não tem medição nem foto (conferido na mesma
+ * transação: uma medida gravada no meio do caminho impede o apagar).
+ */
+export async function apagarItemManual(id: string): Promise<void> {
+  const tx = (await banco()).transaction(['itens', 'medicoes', 'fotos'], 'readwrite');
+  await tudoOuNada(tx, async () => {
+    const item = await tx.objectStore('itens').get(id);
+    if (!item) return;
+    if (item.origem !== 'manual') throw new Error('Só item criado em campo pode ser apagado.');
+    const [medicao, fotos] = await Promise.all([
+      tx.objectStore('medicoes').get(id),
+      tx.objectStore('fotos').index('porAlvo').count(id),
+    ]);
+    if (!medicaoVazia(medicao) || fotos > 0) throw new ItemComDados();
+    await tx.objectStore('itens').delete(id);
+    if (medicao) await tx.objectStore('medicoes').delete(id); // registro vazio (campo apagado)
+  });
+}
+
 /**
  * Grava uma foto e só resolve depois que o banco confirmar. Foto não passa pelo diário (é
  * única e grande): `durability: 'strict'` pede ao navegador para gravar no disco antes.
@@ -282,6 +349,25 @@ export async function salvarFoto(foto: Foto): Promise<void> {
   tx.done.catch(() => {}); // se abortar (banco cheio), o erro vem pelo await abaixo
   await tx.store.put(foto);
   await tx.done;
+}
+
+/**
+ * Troca as cotas marcadas numa foto (o JPEG não muda). Devolve a foto como ficou no banco;
+ * null se a foto não existe mais (apagada em outra janela).
+ */
+export async function salvarMarcas(id: string, marcas: readonly Marca[]): Promise<Foto | null> {
+  const tx = (await banco()).transaction('fotos', 'readwrite', { durability: 'strict' });
+  tx.done.catch(() => {}); // se abortar (banco cheio), o erro vem pelo await abaixo
+  const foto = await tx.store.get(id);
+  if (!foto) {
+    await tx.done;
+    return null;
+  }
+  const { marcas: _antigas, ...resto } = foto;
+  const nova: Foto = marcas.length > 0 ? { ...resto, marcas: [...marcas] } : resto;
+  await tx.store.put(nova);
+  await tx.done;
+  return nova;
 }
 
 export async function apagarFoto(id: string): Promise<void> {

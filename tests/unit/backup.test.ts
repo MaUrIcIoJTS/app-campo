@@ -48,8 +48,24 @@ function jpeg(tamanho: number, semente: number): Blob {
 
 function conteudo(): TudoDoBanco {
   const arquivo = readFileSync(FIXTURE);
-  const { equipamentos, itens } = registrosDoPcm(lerPcm(arquivo), 'imp-1');
+  const { equipamentos, itens: doPcm } = registrosDoPcm(lerPcm(arquivo), 'imp-1');
+  const itens = [...doPcm];
   const [i1, i2, i3] = itens;
+  // Item com campos do plano de levantamento (aba "PLANO DE CAMPOS").
+  itens[1] = {
+    ...i2!,
+    campos: [
+      {
+        id: 'comprimento',
+        rotulo: 'Comprimento',
+        tipo: 'numero',
+        unidade: 'mm',
+        min: 100,
+        max: 30000,
+      },
+      { id: 'direcao', rotulo: 'Direção', tipo: 'opcoes', opcoes: ['Sobe', 'Desce'] },
+    ],
+  };
   const medicoes: Medicao[] = [
     {
       itemId: i1!.id,
@@ -76,6 +92,10 @@ function conteudo(): TudoDoBanco {
       criadaEm: '2026-10-26T13:10:00.000Z',
       largura: 1600,
       altura: 1200,
+      marcas: [
+        { letra: 'A', x1: 0.1, y1: 0.2, x2: 0.8, y2: 0.2, texto: '1510' },
+        { letra: 'B', x1: 0.5, y1: 0.1, x2: 0.5, y2: 0.9 },
+      ],
     },
     {
       id: 'foto-2',
@@ -228,6 +248,8 @@ describe('backup → outro aparelho → restaurar', () => {
       const lido = await lerBackup(await backupDe(original), { tamanhoFatia });
       await comparar(original, lido.tudo);
     },
+    // Fatia de 1 byte = milhões de leituras: sob carga (CI, máquina ocupada) passa dos 5 s.
+    30_000,
   );
 
   it('backup sem nenhuma foto nem medição (aparelho só com o PCM)', async () => {
@@ -317,6 +339,15 @@ describe('backup inválido', () => {
       MENSAGEM.estragado('foto repetido'),
     );
     expect(await erro(texto.trimEnd() + ' {"mais": 1}')).toMatch(/registro estragado/);
+    // Cotas da foto e campos do plano estragados.
+    expect(await erro(texto.replace('"x2":0.8', '"x2":8'))).toBe(MENSAGEM.estragado('foto 1'));
+    expect(await erro(texto.replace('"tipo":"opcoes"', '"tipo":"cor"'))).toMatch(
+      /estragado \(item/,
+    );
+    // Dois campos do plano com o mesmo id (backup editado à mão): colidiriam em `valores`.
+    expect(await erro(texto.replace('"id":"direcao"', '"id":"comprimento"'))).toMatch(
+      /estragado \(item/,
+    );
   });
 });
 

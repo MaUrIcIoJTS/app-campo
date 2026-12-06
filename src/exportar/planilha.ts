@@ -19,6 +19,7 @@ import {
   MARCA_ABA_DO_APP,
 } from '../dominio/pcm/exportado.ts';
 import { abaDoApp, linhaDoCabecalho, linhasDaAba } from '../dominio/pcm/parser.ts';
+import { ehAbaDoPlano } from '../dominio/pcm/plano.ts';
 import { percentual, progressoItem, somarProgresso } from '../dominio/progresso.ts';
 import { limpar, normalizar } from '../dominio/texto.ts';
 import {
@@ -228,6 +229,7 @@ export function gerarPlanilha(d: DadosDaPlanilha): ResultadoPlanilha {
     const ws = wb.Sheets[nome];
     if (!ws?.['!ref']) continue;
     const linhas = linhasDaAba(ws);
+    if (ehAbaDoPlano(linhas)) continue; // o plano de campos não tem itens: fica como veio
     const inicio = XLSX.utils.decode_range(ws['!ref']).s;
     const cab = inicio.r + (linhaDoCabecalho(linhas) ?? CABECALHO_PADRAO);
     const limite = Math.max(ultimaColunaUsada(ws), inicio.c);

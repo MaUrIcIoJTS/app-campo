@@ -8,8 +8,11 @@ export function irAoProximoCampo(e: KeyboardEvent): void {
   const atual = e.currentTarget;
   if (!(atual instanceof HTMLElement)) return;
   e.preventDefault();
+  // Campo travado ("Sem acesso", "Não tem") não recebe foco: pula para o seguinte.
   const campos = [...document.querySelectorAll<HTMLElement>('[data-campo-ficha]')];
-  const proximo = campos[campos.indexOf(atual) + 1];
+  const proximo = campos
+    .slice(campos.indexOf(atual) + 1)
+    .find((c) => !(c as HTMLInputElement).disabled);
   if (proximo) proximo.focus();
   else atual.blur();
 }

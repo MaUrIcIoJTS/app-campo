@@ -1,10 +1,13 @@
+import { useState } from 'preact/hooks';
 import type { Conferencia } from '../db/esquema.ts';
+import { comEstimado, ehEstimado, ehSemAcesso, SEM_ACESSO } from '../dominio/croqui.ts';
 import { deltaDoCampo, numeroAmbiguo, numeroInvalido, valorPcm } from '../dominio/medicao.ts';
 import { formatarDelta, formatarNumero } from '../dominio/numeros.ts';
 import type { CampoTemplate } from '../dominio/templates/registro.ts';
 import type { ItemPcm } from '../dominio/tipos.ts';
+import { useAjudaDoTermo } from './Ajuda.tsx';
 import { irAoProximoCampo } from './foco.ts';
-import { IconeConfere, IconeDiverge, IconeErro } from './Icones.tsx';
+import { IconeConfere, IconeDiverge, IconeErro, IconeOpcoes } from './Icones.tsx';
 
 interface Props {
   campo: CampoTemplate;
@@ -50,6 +53,19 @@ export function CampoMedicao({
   const invalido = numeroInvalido(campo, valor);
   const ambiguo = numeroAmbiguo(campo, valor);
   const comPcm = pcm !== null || conferencia === 'confere' || conferencia === 'diverge';
+  // "Sem acesso" e "≈ Estimado" ficam no próprio texto, como no croqui (nada muda no banco).
+  const semAcesso = ehSemAcesso(valor);
+  const estimado = ehEstimado(valor);
+  const temValor = !!valor?.trim() && !semAcesso;
+  const naoTem = conferencia === 'naoTem';
+  const ajuda = useAjudaDoTermo([campo.rotulo], campo.rotulo);
+  // "Sem acesso" / "≈ Estimado" ficam atrás do "⋯" (na linha do campo) e só aparecem abertos
+  // ou já marcados: a ficha não ganha uma linha a mais embaixo de cada campo, e nada muda de
+  // lugar sem o técnico pedir.
+  const [mais, setMais] = useState(false);
+  const verSemAcesso = !temValor && !naoTem && (mais || semAcesso);
+  const verEstimado = campo.tipo === 'numero' && temValor && (mais || estimado);
+  const temMais = !naoTem && (!temValor || campo.tipo === 'numero');
   const conferir = comPcm ? (
     <BotoesConferencia
       conferencia={conferencia}
@@ -80,21 +96,25 @@ export function CampoMedicao({
   return (
     <div class="campo-med" data-conferencia={conferencia}>
       <div class="campo-med-topo">
-        {campo.tipo === 'opcoes' ? (
-          <span class="campo-med-rotulo" id={idRotulo}>
-            {rotulo}
-          </span>
-        ) : (
-          <label class="campo-med-rotulo" for={idInput} id={idRotulo}>
-            {rotulo}
-          </label>
-        )}
+        <span class="campo-med-rotulo-linha">
+          {campo.tipo === 'opcoes' ? (
+            <span class="campo-med-rotulo" id={idRotulo}>
+              {rotulo}
+            </span>
+          ) : (
+            <label class="campo-med-rotulo" for={idInput} id={idRotulo}>
+              {rotulo}
+            </label>
+          )}
+          {ajuda.botao}
+        </span>
         {pcm !== null && (
           <span class="campo-med-pcm">
             <span class="rotulo-pcm">PCM:</span> <span class="valor-pcm">{pcm}</span>
           </span>
         )}
       </div>
+      {ajuda.conteudo}
 
       {campo.tipo === 'opcoes' ? (
         <>
@@ -125,13 +145,54 @@ export function CampoMedicao({
             autoCapitalize={campo.tipo === 'texto' ? 'characters' : 'off'}
             spellcheck={false}
             enterKeyHint="next"
-            value={valor ?? ''}
+            value={semAcesso ? '' : (valor ?? '')}
+            placeholder={semAcesso ? '—' : undefined}
+            disabled={semAcesso}
             aria-invalid={invalido || ambiguo}
             onInput={(e) => onValor(e.currentTarget.value)}
             onKeyDown={irAoProximoCampo}
             data-campo-ficha
           />
           {conferir}
+          {temMais && (
+            <button
+              type="button"
+              class="mais-opcoes"
+              aria-expanded={mais || semAcesso || estimado}
+              aria-label={`${campo.rotulo}: mais opções`}
+              title="Sem acesso / estimado"
+              onClick={() => setMais(!mais)}
+            >
+              <IconeOpcoes />
+            </button>
+          )}
+        </div>
+      )}
+
+      {campo.tipo !== 'opcoes' && (verSemAcesso || verEstimado) && (
+        <div class="croqui-extras">
+          {verEstimado ? (
+            <button
+              type="button"
+              class="opcao opcao--chip"
+              aria-pressed={estimado}
+              aria-label={`${campo.rotulo}: estimado`}
+              onClick={() => onValor(comEstimado(valor ?? '', !estimado))}
+            >
+              {estimado && <IconeConfere />}≈ Estimado
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="opcao opcao--chip"
+              aria-pressed={semAcesso}
+              aria-label={`${campo.rotulo}: sem acesso`}
+              onClick={() => onValor(semAcesso ? '' : SEM_ACESSO)}
+            >
+              {semAcesso && <IconeConfere />}
+              Sem acesso
+            </button>
+          )}
         </div>
       )}
 
@@ -150,7 +211,8 @@ export function CampoMedicao({
         )}
         {!invalido && !ambiguo && delta !== null && (
           <span class={delta === 0 ? 'delta delta--zero' : 'delta'}>
-            Δ {formatarDelta(delta)}
+            Δ {estimado ? '≈ ' : ''}
+            {formatarDelta(delta)}
             {unidade ? ` ${unidade}` : ''}
           </span>
         )}

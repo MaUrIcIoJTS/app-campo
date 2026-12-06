@@ -7,7 +7,9 @@
  *  - dado do usuário (medição, nota, foto) cujo id mudou é REMAPEADO para o id novo;
  *  - item/equipamento antigo com dado e sem correspondente no PCM novo é MANTIDO como órfão
  *    (com id novo, para não colidir com ids do PCM novo);
- *  - o que não tem dado do usuário é simplesmente substituído.
+ *  - o que não tem dado do usuário é simplesmente substituído;
+ *  - item criado em campo (`origem: 'manual'`) é do usuário mesmo sem medida: vai junto com o
+ *    equipamento dele (mesmo id), e nunca casa com uma linha do PCM de mesmo nome.
  */
 import type { EquipamentoDb, ItemDb } from '../db/esquema.ts';
 import type { Pcm } from './tipos.ts';
@@ -70,6 +72,7 @@ function chaves(regs: Anteriores): { eq: Map<string, string>; item: Map<string, 
   const item = new Map<string, string>();
   const contaItem = new Map<string, number>();
   for (const i of porOrdem(regs.itens)) {
+    if (i.origem === 'manual') continue; // não ocupa a numeração dos itens do PCM
     const base = `${i.orfao ? 'orfao|' : ''}${eq.get(i.equipamentoId) ?? i.equipamentoId}|${normalizar(i.nome)}`;
     const n = (contaItem.get(base) ?? 0) + 1;
     contaItem.set(base, n);
@@ -109,6 +112,7 @@ export function planejarReimportacao(
   const idOrfao = (id: string) => `orfao:${marca}:${id}`;
   let orfaosItens = 0;
   let orfaosEquipamentos = 0;
+  const manuais: ItemDb[] = [];
 
   /** Id do equipamento (novo, ou órfão criado agora) que vai receber o que era de `idAntigo`. */
   function destinoEquipamento(idAntigo: string): string {
@@ -128,6 +132,10 @@ export function planejarReimportacao(
   }
 
   for (const antigo of antigos.itens) {
+    if (antigo.origem === 'manual') {
+      manuais.push(antigo);
+      continue;
+    }
     if (!idsComDados.has(antigo.id)) continue;
     const chave = kAnt.item.get(antigo.id);
     const novo = chave ? itemNovoPorChave.get(chave) : undefined;
@@ -140,6 +148,27 @@ export function planejarReimportacao(
     if (id !== antigo.id) remapear.push([antigo.id, id]);
     itens.push({ ...antigo, id, equipamentoId, orfao: true, ordem: 1e6 + antigo.ordem });
     orfaosItens++;
+  }
+
+  // Itens criados em campo: seguem o equipamento (novo ou órfão), no fim dele, na ordem em
+  // que foram criados. O id não muda (o sufixo "manual-" nunca colide com linha do PCM).
+  const fimDoEquipamento = new Map<string, number>();
+  for (const i of itens)
+    fimDoEquipamento.set(
+      i.equipamentoId,
+      Math.max(fimDoEquipamento.get(i.equipamentoId) ?? -1, i.ordem),
+    );
+  for (const antigo of porOrdem(manuais)) {
+    const equipamentoId = destinoEquipamento(antigo.equipamentoId);
+    const ordem = (fimDoEquipamento.get(equipamentoId) ?? 1e6 + antigo.ordem) + 0.001;
+    fimDoEquipamento.set(equipamentoId, ordem);
+    const { orfao: _orfao, ...resto } = antigo;
+    itens.push({
+      ...resto,
+      equipamentoId,
+      ordem,
+      ...(equipamentoId.startsWith('orfao:') && { orfao: true }),
+    });
   }
 
   for (const antigo of antigos.equipamentos) {

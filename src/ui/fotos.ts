@@ -11,8 +11,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { estimarEspaco } from '../armazenamento.ts';
 import type { Foto } from '../db/esquema.ts';
-import { apagarFoto, salvarFoto } from '../db/repositorio.ts';
-import { semEspaco, semRecarregarDurante } from '../db/salvamento.ts';
+import { apagarFoto, salvarFoto, salvarMarcas } from '../db/repositorio.ts';
+import type { Marca } from '../dominio/marcas.ts';
+import { registrarPendencia, semEspaco, semRecarregarDurante } from '../db/salvamento.ts';
 import { idNovaFoto, type SituacaoEspaco } from '../dominio/fotos.ts';
 import { comprimirFoto, FotoIlegivel } from './comprimir.ts';
 import {
@@ -274,4 +275,79 @@ export async function apagar(foto: Foto, contarFoto: ContarFoto) {
   contarFoto(foto.alvoId, -1);
   for (const fn of ouvintesDeFotos) fn({ tipo: 'apagada', foto });
   void atualizarEspaco();
+}
+
+/**
+ * Cotas marcadas nas fotos: a última lista pedida de cada foto vai ao banco, uma gravação por
+ * vez. Cota nova ou desfeita grava na hora; a medida digitada, ~300 ms depois da última tecla.
+ * O que está pendente é descarregado ao fechar a foto e ao esconder o app. Se não gravar, fica
+ * na fila (a foto mostra "Cotas não salvas") e tenta de novo a cada mudança, ao abrir a foto e
+ * ao esconder o app; enquanto houver pendência, o app não recarrega nem importa/restaura.
+ */
+const pedidosDeMarcas = new Map<string, { foto: Foto; marcas: Marca[] }>();
+const marcasComErro = new Set<string>();
+let timerDeMarcas: ReturnType<typeof setTimeout> | null = null;
+let gravandoMarcas = false;
+
+export function pedirMarcas(foto: Foto, marcas: readonly Marca[], depois = false): void {
+  pedidosDeMarcas.set(foto.id, { foto, marcas: [...marcas] });
+  if (timerDeMarcas !== null) clearTimeout(timerDeMarcas);
+  timerDeMarcas = null;
+  if (depois) timerDeMarcas = setTimeout(() => void descarregarMarcas(), 300);
+  else void descarregarMarcas();
+  avisar();
+}
+
+/** Grava o que estiver pendente (ao fechar a foto, ao esconder o app, ao tentar de novo). */
+export async function descarregarMarcas(): Promise<void> {
+  if (timerDeMarcas !== null) clearTimeout(timerDeMarcas);
+  timerDeMarcas = null;
+  if (gravandoMarcas) return;
+  gravandoMarcas = true;
+  avisar();
+  const falharam = new Map<string, { foto: Foto; marcas: Marca[] }>();
+  try {
+    while (pedidosDeMarcas.size > 0) {
+      const [id, pedido] = pedidosDeMarcas.entries().next().value!;
+      pedidosDeMarcas.delete(id);
+      try {
+        const nova = await salvarMarcas(id, pedido.marcas);
+        marcasComErro.delete(id);
+        if (nova) for (const fn of ouvintesDeFotos) fn({ tipo: 'gravada', foto: nova });
+      } catch (e) {
+        console.error('Cotas não salvas', e);
+        marcasComErro.add(id);
+        falharam.set(id, pedido);
+      }
+    }
+  } finally {
+    // O que falhou volta para a fila, a não ser que algo mais novo já tenha sido pedido.
+    for (const [id, pedido] of falharam)
+      if (!pedidosDeMarcas.has(id)) pedidosDeMarcas.set(id, pedido);
+    gravandoMarcas = false;
+    avisar();
+  }
+}
+
+/** Cotas ainda não gravadas desta foto (para o diálogo reabrir com elas, não com as do banco). */
+export const marcasPedidas = (fotoId: string): Marca[] | null =>
+  pedidosDeMarcas.get(fotoId)?.marcas ?? null;
+
+export type GravacaoDeMarcas = 'salvo' | 'salvando' | 'erro';
+
+export function useGravacaoDeMarcas(fotoId: string): GravacaoDeMarcas {
+  useMudancas();
+  if (marcasComErro.has(fotoId)) return 'erro';
+  return pedidosDeMarcas.has(fotoId) || gravandoMarcas ? 'salvando' : 'salvo';
+}
+
+/** Ainda há cotas para gravar (antes de recarregar o app, importar ou restaurar). */
+export const marcasPendentes = () => pedidosDeMarcas.size > 0 || gravandoMarcas;
+
+registrarPendencia(marcasPendentes);
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void descarregarMarcas();
+  });
+  window.addEventListener('pagehide', () => void descarregarMarcas());
 }

@@ -2,7 +2,7 @@
 import type { Conferencia, Medicao, NotaEquipamento } from '../db/esquema.ts';
 import { ehSemAcesso } from './croqui.ts';
 import { arredondar, formatarNumero, medidaAmbigua, parseMedida, parseNumero } from './numeros.ts';
-import { TEMPLATES, type CampoTemplate } from './templates/registro.ts';
+import { templateDoItem, type CampoComFaixa, type CampoTemplate } from './templates/registro.ts';
 import type { ItemPcm } from './tipos.ts';
 
 /**
@@ -98,8 +98,27 @@ export function numeroAmbiguo(campo: CampoTemplate, valor: string | undefined): 
 }
 
 /** Avisos de conferência do item inteiro (ex.: tapete com LD ≠ LE). */
-export function avisosDoItem(item: Pick<ItemPcm, 'tipo'>, m: Medicao | undefined): string[] {
+export function avisosDoItem(
+  item: Pick<ItemPcm, 'tipo' | 'campos'>,
+  m: Medicao | undefined,
+): string[] {
   const avisos: string[] = [];
+  // Plano de levantamento: medida fora da faixa plausível (vírgula no lugar errado, cm × mm…).
+  if (m && item.campos)
+    for (const c of templateDoItem(item).campos as readonly CampoComFaixa[]) {
+      const v = parseMedida(m.valores[c.id]);
+      if (v === null || (c.min === undefined && c.max === undefined)) continue;
+      if ((c.min !== undefined && v < c.min) || (c.max !== undefined && v > c.max)) {
+        const u = c.unidade ? ` ${c.unidade}` : '';
+        const faixa =
+          c.min !== undefined && c.max !== undefined
+            ? `${formatarNumero(c.min)} a ${formatarNumero(c.max)}${u}`
+            : c.min !== undefined
+              ? `mínimo ${formatarNumero(c.min)}${u}`
+              : `máximo ${formatarNumero(c.max!)}${u}`;
+        avisos.push(`${c.rotulo}: ${formatarNumero(v)}${u} fora do esperado (${faixa}). Confira.`);
+      }
+    }
   if (item.tipo === 'tapete' && m) {
     const ld = parseMedida(m.valores.centroLd);
     const le = parseMedida(m.valores.centroLe);
@@ -114,7 +133,10 @@ export function avisosDoItem(item: Pick<ItemPcm, 'tipo'>, m: Medicao | undefined
 }
 
 /** O item diverge se qualquer campo foi marcado ✗. */
-export function itemDiverge(item: Pick<ItemPcm, 'tipo'>, m: Medicao | undefined): boolean {
+export function itemDiverge(
+  item: Pick<ItemPcm, 'tipo' | 'campos'>,
+  m: Medicao | undefined,
+): boolean {
   if (!m) return false;
-  return TEMPLATES[item.tipo].campos.some((c) => m.conferencia[c.id] === 'diverge');
+  return templateDoItem(item).campos.some((c) => m.conferencia[c.id] === 'diverge');
 }

@@ -178,6 +178,11 @@ Fotos: máx. ~1600 px no maior lado, JPEG ~0,8, como `Blob` (nunca base64 no ban
   (`src/dominio/croqui.ts`: aeroseparador, silo, peneira, filtro, moinho/britador,
   exaustor/recirculador, rosca, elevador, válvula). "Sem acesso" e "≈" (estimado) ficam no
   próprio texto digitado; o Ø pode vir do perímetro (trena em volta). Ver `docs/croqui.md`.
+- **Item criado em campo** — `origem: 'manual'`: o que o PCM não lista (viga, bocal). Ver
+  `docs/plano.md`, "Melhorias de uso em campo".
+- **Plano de campos** — aba "PLANO DE CAMPOS" no .xlsx com campos tipados por item
+  (`dominio/pcm/plano.ts`). Leia os campos de um item SEMPRE com `templateDoItem(item)`.
+- **Cotas na foto** — `Foto.marcas`: linhas A, B, C… marcadas na foto (dado; o JPEG não muda).
 - **Rotor / roda** — rotor de exaustor, moinho, filtro ou roda do aeroseparador: Ø × largura
   (`1700X170`, `Ø1300X345L`), Ø do eixo, nº de pás. Grelhas e mangas ficam no genérico.
 

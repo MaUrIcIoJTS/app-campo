@@ -9,14 +9,27 @@ import {
   valorPcm,
 } from '../dominio/medicao.ts';
 import { progressoItem } from '../dominio/progresso.ts';
-import { TEMPLATES, type IdDesenho } from '../dominio/templates/registro.ts';
+import { templateDoItem, type IdDesenho } from '../dominio/templates/registro.ts';
 import { chavePerimetro } from '../dominio/croqui.ts';
+import { useAjudaDoTermo } from './Ajuda.tsx';
 import { CampoCroqui } from './CampoCroqui.tsx';
 import { CampoMedicao } from './CampoMedicao.tsx';
 import { DesenhosDoItem } from './DesenhosDoItem.tsx';
 import { irAoProximoCampo } from './foco.ts';
 import { FotosDoAlvo } from './FotosDoAlvo.tsx';
-import { IconeAviso, IconeConfere, IconeDiverge, IconeSetaBaixo } from './Icones.tsx';
+import { secaoDe, useEstadoFotos } from './fotos.ts';
+import { useDados } from './dados.tsx';
+import { medicaoVazia } from '../dominio/itemManual.ts';
+import { ItemComDados } from '../db/repositorio.ts';
+import { useState } from 'preact/hooks';
+import {
+  IconeApagar,
+  IconeAviso,
+  IconeConfere,
+  IconeDiverge,
+  IconeErro,
+  IconeSetaBaixo,
+} from './Icones.tsx';
 
 export const idDoCartao = (itemId: string) => `item-${itemId}`;
 
@@ -97,7 +110,16 @@ export function CartaoItem({
   anotadoNosTambores = null,
   onMedicao,
 }: Props) {
-  const template = TEMPLATES[item.tipo];
+  const template = templateDoItem(item);
+  const ajuda = useAjudaDoTermo([item.nome], item.nome);
+  // Plano de campos mudou (campo renomeado): o valor antigo continua no banco e na exportação;
+  // aqui só para ler, para o técnico não medir de novo à toa.
+  const conhecidos = new Set(
+    template.campos.flatMap((c) => (c.perimetro ? [c.id, chavePerimetro(c.id)] : [c.id])),
+  );
+  const antigas = Object.entries(medicao?.valores ?? {}).filter(
+    ([id, v]) => v.trim() && !conhecidos.has(id),
+  );
   const estado = estadoDoItem(item, medicao);
   const avisos = avisosDoItem(item, medicao);
   // Se um campo já mostra a especificação inteira como valor do PCM, não repete aqui.
@@ -118,13 +140,26 @@ export function CartaoItem({
         </h2>
         <SeloDoItem estado={estado} />
       </div>
-      <p class="item-tipo">{template.nome}</p>
+      <div class="item-tipo-linha">
+        <p class="item-tipo">{template.nome}</p>
+        {ajuda.botao}
+      </div>
+      {ajuda.conteudo}
       {item.especificacao && !especNoCampo && (
         <p class="item-pcm">
-          <span class="rotulo-pcm">PCM:</span> <span class="valor-pcm">{item.especificacao}</span>
+          <span class="rotulo-pcm">
+            {item.campos || item.origem === 'manual' ? 'Medir:' : 'PCM:'}
+          </span>{' '}
+          <span class="valor-pcm">{item.especificacao}</span>
         </p>
       )}
       {item.quantidade && <p class="item-qtd">Qtd.: {item.quantidade}</p>}
+      {antigas.length > 0 && (
+        <p class="item-anotado">
+          <span class="rotulo-pcm">Medidas de campos que o plano não tem mais:</span>{' '}
+          {antigas.map(([id, v]) => `${id}: ${v}`).join('; ')}
+        </p>
+      )}
       {anotadoNosTambores && (
         <p class="item-anotado">
           <span class="rotulo-pcm">Nos tambores:</span> {anotadoNosTambores}
@@ -137,6 +172,7 @@ export function CartaoItem({
             : 'Não está no PCM — medidas do corpo'}
         </span>
       )}
+      {item.origem === 'manual' && <span class="selo">Criado em campo — não está no PCM</span>}
       {item.orfao && <span class="selo selo--alerta">Fora do PCM atual</span>}
       <DesenhosDoItem ids={template.desenhos.filter((d) => d !== desenhoNoTopo)} />
       {/* Motor e redutor: a placa é a primeira coisa a registrar (modelo, série, redução). */}
@@ -219,6 +255,86 @@ export function CartaoItem({
           Próximo item
         </button>
       )}
+      {item.origem === 'manual' && <ApagarItem item={item} medicao={medicao} />}
     </li>
+  );
+}
+
+/**
+ * Item criado em campo por engano (nome errado): apaga, com confirmação. Só sem medida nem
+ * foto — com dado, explica o que fazer (nunca apaga medida). Na confirmação, "Não, manter" fica
+ * onde estava o botão: um segundo toque no mesmo lugar não apaga.
+ */
+function ApagarItem({ item, medicao }: { item: ItemDb; medicao: Medicao | undefined }) {
+  const { dados, apagarItem } = useDados();
+  const { andamento } = useEstadoFotos();
+  const [confirmar, setConfirmar] = useState(false);
+  const [apagando, setApagando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  // Foto do item ainda gravando: apagar agora deixaria a foto sem item.
+  const fotoNaFila = [secaoDe(item.id, false), secaoDe(item.id, true)].some((s) => {
+    const a = andamento.get(s);
+    return !!a && a.total > a.feitas;
+  });
+  const temFoto = (dados?.fotosPorAlvo.get(item.id) ?? 0) > 0 || fotoNaFila;
+  if (!medicaoVazia(medicao) || temFoto)
+    return (
+      <p class="dica apagar-item-dica">
+        Para apagar este item, apague antes as medidas, a observação e as fotos dele.
+      </p>
+    );
+  if (!confirmar)
+    return (
+      <button
+        type="button"
+        class="botao botao--texto apagar-item"
+        onClick={() => {
+          setErro(null);
+          setConfirmar(true);
+        }}
+      >
+        <IconeApagar />
+        Apagar este item
+      </button>
+    );
+  return (
+    <div class="apagar-item-confirmar" role="group" aria-label="Apagar este item?">
+      <p>Apagar “{item.nome}”? Ele foi criado em campo e não tem medida.</p>
+      {erro && (
+        <p class="erro" role="alert">
+          <IconeErro />
+          {erro}
+        </p>
+      )}
+      <button
+        type="button"
+        class="botao botao--secundario botao--largo"
+        disabled={apagando}
+        onClick={() => setConfirmar(false)}
+      >
+        Não, manter
+      </button>
+      <button
+        type="button"
+        class="botao botao--perigo botao--largo"
+        disabled={apagando}
+        onClick={async () => {
+          setApagando(true);
+          try {
+            await apagarItem(item);
+          } catch (e) {
+            console.error(e);
+            setErro(
+              e instanceof ItemComDados
+                ? 'O item tem medida ou foto, ou ainda está salvando: não apaguei.'
+                : 'Não consegui apagar. Tente de novo.',
+            );
+            setApagando(false);
+          }
+        }}
+      >
+        Sim, apagar
+      </button>
+    </div>
   );
 }

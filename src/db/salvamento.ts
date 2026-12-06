@@ -131,15 +131,31 @@ export async function semRecarregarDurante<T>(fn: () => Promise<T>): Promise<T> 
   }
 }
 
-/** Alguma operação crítica (foto gravando, importação) ainda não terminou. */
-export const emOperacaoCritica = () => operacoesCriticas > 0;
+/**
+ * Outras filas do app que ainda têm o que gravar (ex.: cotas marcadas nas fotos). Elas se
+ * registram aqui (a camada do banco não conhece as telas).
+ */
+const outrasPendencias = new Set<() => boolean>();
+export function registrarPendencia(temPendencia: () => boolean): () => void {
+  outrasPendencias.add(temPendencia);
+  return () => void outrasPendencias.delete(temPendencia);
+}
+const algoPendente = () => [...outrasPendencias].some((f) => f());
+
+/** Alguma operação crítica (foto ou cota gravando, importação) ainda não terminou. */
+export const emOperacaoCritica = () => operacoesCriticas > 0 || algoPendente();
 
 /** Descarrega a fila e diz se é seguro recarregar o app (nada pendente, nada em andamento). */
 export async function prontoParaRecarregar(
   fila: FilaDeGravacao = filaDeGravacao,
 ): Promise<boolean> {
   await fila.descarregar();
-  return operacoesCriticas === 0 && fila.pendentes() === 0 && fila.estado() === 'salvo';
+  return (
+    operacoesCriticas === 0 &&
+    !algoPendente() &&
+    fila.pendentes() === 0 &&
+    fila.estado() === 'salvo'
+  );
 }
 
 /** Grava na hora quando o app vai para segundo plano ou é fechado. */

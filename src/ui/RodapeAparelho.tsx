@@ -4,7 +4,14 @@ import { atualizarEspaco, useEstadoFotos } from './fotos.ts';
 import type { StatusAparelho } from './EstadoDoAparelho.tsx';
 import { rotas } from './rota.ts';
 import { NOME_TEMA, type Tema } from './tema.ts';
-import { IconeArquivo, IconeAviso, IconeFeito, IconeSalvando, IconeTema } from './Icones.tsx';
+import {
+  IconeAjuda,
+  IconeArquivo,
+  IconeAviso,
+  IconeFeito,
+  IconeSalvando,
+  IconeTema,
+} from './Icones.tsx';
 
 /** Ícone da linha de estado: feito, aviso ou ainda verificando. */
 function IconeEstado({ estado }: { estado: 'ok' | 'alerta' | 'aguardando' }) {
@@ -64,6 +71,10 @@ export function RodapeAparelho({ status, tema, trocarTema }: Props) {
         <a class="botao botao--secundario" href={rotas.importar}>
           <IconeArquivo />
           {imp ? 'Trocar o PCM' : 'Importar PCM'}
+        </a>
+        <a class="botao botao--secundario" href={rotas.ajuda}>
+          <IconeAjuda />
+          Ajuda e legenda
         </a>
         <button type="button" class="botao botao--secundario" onClick={trocarTema}>
           <IconeTema />

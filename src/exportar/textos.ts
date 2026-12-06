@@ -10,7 +10,7 @@ import {
 import { campoDoTambor, rotuloDoTambor } from '../dominio/guias.ts';
 import { deltaDoCampo } from '../dominio/medicao.ts';
 import { formatarDelta, formatarNumero } from '../dominio/numeros.ts';
-import { TEMPLATES, type CampoTemplate } from '../dominio/templates/registro.ts';
+import { TEMPLATES, templateDoItem, type CampoTemplate } from '../dominio/templates/registro.ts';
 import type { ItemPcm } from '../dominio/tipos.ts';
 
 /**
@@ -36,7 +36,8 @@ function valorDoCampo(c: CampoTemplate, item: ItemPcm, m: Medicao): string | nul
     let t = valor;
     if (c.tipo === 'numero' && c.unidade) t += ` ${c.unidade}`;
     const delta = deltaDoCampo(c, item, valor);
-    if (delta !== null) t += ` (Δ ${formatarDelta(delta)})`;
+    // Medida estimada: o Δ também é ("Δ ≈ −2,4"), como na tela — senão parece exato.
+    if (delta !== null) t += ` (Δ ${ehEstimado(valor) ? '≈ ' : ''}${formatarDelta(delta)})`;
     return t;
   }
   return marca === 'confere' ? 'conforme PCM' : null;
@@ -106,7 +107,7 @@ export function textoMedido(
 ): string {
   const partes: string[] = [];
   if (m) {
-    const campos = TEMPLATES[item.tipo].campos;
+    const campos = templateDoItem(item).campos;
     for (const c of campos) {
       const valor = valorDoCampo(c, item, m);
       if (valor !== null) partes.push(`${c.letra ? `${c.letra} — ` : ''}${c.rotulo}: ${valor}`);
@@ -133,7 +134,7 @@ export function textoConferencia(
   tambores: NosTambores | null = null,
 ): string {
   const conferencia: Medicao['conferencia'] = m?.conferencia ?? {};
-  const campos = TEMPLATES[item.tipo].campos;
+  const campos = templateDoItem(item).campos;
   const rotulo = new Map(campos.map((c) => [c.id, c.rotulo]));
   const ordem = [...campos.map((c) => c.id), ...Object.keys(conferencia)];
   const divergentes = [...new Set(ordem)]

@@ -6,8 +6,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { abrirBanco, banco, fecharBanco } from '../../src/db/banco.ts';
 import { MIGRACOES, VERSAO_BANCO, type Importacao, type Medicao } from '../../src/db/esquema.ts';
 import {
+  apagarItemManual,
   carregarDados,
   completarCroquis,
+  gravarItemManual,
+  ItemComDados,
   DadosMudaramDuranteImportacao,
   gravarImportacao,
   previaImportacao,
@@ -16,6 +19,8 @@ import {
   salvarNota,
 } from '../../src/db/repositorio.ts';
 import { lerPcm, parseAba, type Linha } from '../../src/dominio/pcm/parser.ts';
+import { novoItemManual, ordemDoNovo, sufixoNovo } from '../../src/dominio/itemManual.ts';
+import { bytesDoExemplo } from '../../src/exportar/exemplo.ts';
 import type { Pcm } from '../../src/dominio/tipos.ts';
 
 const FIXTURE = 'tests/fixtures/pcm-ficticio.xls';
@@ -403,5 +408,119 @@ describe('importação', () => {
     const de3 = await carregarDados();
     expect([...de3.itensPorEquipamento.values()].flat().filter((i) => i.orfao)).toHaveLength(1);
     expect(de3.medicoes.size).toBe(1);
+  });
+});
+
+describe('item criado em campo', () => {
+  async function comItemManual(nome: string) {
+    await importar(lerPcm(readFileSync(FIXTURE)), 'imp-1');
+    const { dados, eq } = await itemPorNome('XA-TC-01', 'TAPETE');
+    const itens = dados.itensPorEquipamento.get(eq.id)!;
+    const novo = novoItemManual(eq.id, nome, 'perfil e cota de topo', ordemDoNovo(itens), 'x1');
+    await gravarItemManual(novo);
+    return { eq, novo };
+  }
+
+  it('grava, aparece no fim da ficha e tem o tipo pelo nome', async () => {
+    const { eq, novo } = await comItemManual('motor do exaustor');
+    const dados = await carregarDados();
+    const itens = dados.itensPorEquipamento.get(eq.id)!;
+    expect(itens.at(-1)).toMatchObject({
+      id: novo.id,
+      nome: 'MOTOR DO EXAUSTOR',
+      origem: 'manual',
+      linha: null,
+      tipo: 'motor',
+    });
+  });
+
+  it('reimportar com linhas inseridas: o item fica no equipamento, com a medida', async () => {
+    const { novo } = await comItemManual('viga de apoio');
+    await salvarMedicao(medicao(novo.id, 'W150'));
+    // Sem medida também fica (é do técnico).
+    const { eq } = await itemPorNome('XA-TC-01', 'TAPETE');
+    const vazio = novoItemManual(eq.id, 'bocal', '', 1e5, 'x2');
+    await gravarItemManual({ ...vazio, ordem: novo.ordem + 0.001 });
+
+    const abas = linhasDaFixture();
+    abas.get('AREA 1')!.splice(6, 0, ['EQUIPAMENTO NOVO XA-ZZ-99', 'VIGA DE APOIO', '', ''], []);
+    const { plano } = await importar(pcmDe(abas), 'imp-2');
+    expect(plano.resumo).toMatchObject({ orfaosItens: 0, orfaosEquipamentos: 0 });
+
+    const depois = await itemPorNome('XA-TC-01', 'TAPETE');
+    const itens = depois.dados.itensPorEquipamento.get(depois.eq.id)!;
+    expect(itens.slice(-2).map((i) => [i.id, i.origem, i.orfao])).toEqual([
+      [novo.id, 'manual', undefined],
+      [vazio.id, 'manual', undefined],
+    ]);
+    expect(depois.dados.medicoes.get(novo.id)?.valores).toEqual({ largura: 'W150' });
+    // O "VIGA DE APOIO" do PCM novo é outro item: não roubou a medida do criado em campo.
+    const doPcm = await itemPorNome('XA-ZZ-99', 'VIGA DE APOIO');
+    expect(depois.dados.medicoes.has(doPcm.item.id)).toBe(false);
+  });
+
+  it('apagar: só sem medida e sem foto', async () => {
+    const { novo } = await comItemManual('bocal');
+    await salvarMedicao(medicao(novo.id, '300'));
+    await expect(apagarItemManual(novo.id)).rejects.toBeInstanceOf(ItemComDados);
+    await salvarMedicao({ ...medicao(novo.id, ''), conferencia: {}, observacao: '' });
+    await apagarItemManual(novo.id);
+    const dados = await carregarDados();
+    expect([...dados.itensPorEquipamento.values()].flat().some((i) => i.id === novo.id)).toBe(
+      false,
+    );
+  });
+
+  it('item do PCM não pode ser apagado', async () => {
+    await importar(lerPcm(readFileSync(FIXTURE)), 'imp-1');
+    const { item } = await itemPorNome('XA-TC-01', 'TAPETE');
+    await expect(apagarItemManual(item.id)).rejects.toThrow();
+    expect((await itemPorNome('XA-TC-01', 'TAPETE')).item.id).toBe(item.id);
+  });
+});
+
+describe('trocar o PCM de exemplo pelo real', () => {
+  it('com "apagar o que medi no exemplo": medidas, notas e fotos saem; o retrato guarda', async () => {
+    await importar(lerPcm(bytesDoExemplo()), 'imp-ex');
+    const dados = await carregarDados();
+    const item = [...dados.itensPorEquipamento.values()].flat().find((i) => i.nome === 'TAPETE')!;
+    await salvarMedicao(medicao(item.id, '600'));
+    await salvarFoto({
+      id: 'f1',
+      alvoId: item.id,
+      blob: new Blob(['x']),
+      criadaEm: '',
+      largura: 1,
+      altura: 1,
+    });
+
+    const pcm = lerPcm(readFileSync(FIXTURE));
+    const previa = await previaImportacao(pcm, 'imp-real', { descartarDados: true });
+    expect(previa.plano.resumo).toMatchObject({ orfaosItens: 0, orfaosEquipamentos: 0 });
+    await gravarImportacao(
+      {
+        id: 'imp-real',
+        nomeArquivo: 'pcm-ficticio.xls',
+        importadaEm: '2026-12-05T10:00:00-03:00',
+        tamanho: 1,
+        abas: [],
+        arquivo: new Blob([readFileSync(FIXTURE)]),
+      },
+      previa,
+    );
+    const depois = await carregarDados();
+    expect(depois.medicoes.size).toBe(0);
+    expect(depois.fotosPorAlvo.size).toBe(0);
+    expect(depois.equipamentos.some((e) => e.orfao)).toBe(false);
+    const retrato = await (await banco()).get('meta', 'retrato:imp-real');
+    expect((retrato?.valor as { medicoes: unknown[] }).medicoes).toHaveLength(1);
+  });
+});
+
+describe('sufixo do item criado em campo', () => {
+  it('não repete em 10 mil itens e cabe num id', () => {
+    const ids = new Set(Array.from({ length: 10_000 }, () => sufixoNovo()));
+    expect(ids.size).toBe(10_000);
+    for (const s of [...ids].slice(0, 5)) expect(s).toMatch(/^[0-9a-z-]{16,40}$/);
   });
 });
