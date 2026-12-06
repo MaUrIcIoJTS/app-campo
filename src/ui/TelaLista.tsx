@@ -1,8 +1,16 @@
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useMemo } from 'preact/hooks';
 import { filtrarEquipamentos } from '../dominio/busca.ts';
-import { avisosDoItem } from '../dominio/medicao.ts';
-import { percentual, progressoItem, somarProgresso, type Progresso } from '../dominio/progresso.ts';
+import {
+  contarPorFiltro,
+  FILTROS_ESTADO,
+  passaNoFiltro,
+  resumoDoEquipamento,
+  semResultado,
+  type FiltroEstado,
+  type ResumoEquipamento,
+} from '../dominio/estado.ts';
+import { percentual } from '../dominio/progresso.ts';
 import type { Dados } from '../db/repositorio.ts';
 import { useDados } from './dados.tsx';
 import { rotas } from './rota.ts';
@@ -20,6 +28,39 @@ import {
 export interface Filtros {
   termo: string;
   aba: string;
+  /** Pendentes, divergem, sem foto, feitos ('' = todos). */
+  estado: FiltroEstado;
+}
+
+export const SEM_FILTROS: Filtros = { termo: '', aba: '', estado: '' };
+
+const CHAVE_FILTROS = 'filtrosDaLista';
+
+/** Filtros da sessão (sessionStorage pode faltar ou falhar: aí começa sem filtro). */
+export function lerFiltros(): Filtros {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(CHAVE_FILTROS) ?? 'null');
+    if (v && typeof v === 'object') {
+      const f = v as Partial<Filtros>;
+      const estado = FILTROS_ESTADO.some((e) => e.id === f.estado) ? f.estado! : '';
+      return {
+        termo: typeof f.termo === 'string' ? f.termo : '',
+        aba: typeof f.aba === 'string' ? f.aba : '',
+        estado,
+      };
+    }
+  } catch {
+    // sem sessionStorage: segue sem filtro
+  }
+  return SEM_FILTROS;
+}
+
+export function guardarFiltros(f: Filtros): void {
+  try {
+    sessionStorage.setItem(CHAVE_FILTROS, JSON.stringify(f));
+  } catch {
+    // sem sessionStorage: o filtro só não sobrevive a recarregar
+  }
 }
 
 interface Props {
@@ -32,24 +73,11 @@ interface Props {
 /** Posição da rolagem ao sair para a ficha — volta no mesmo lugar. */
 let rolagemSalva = 0;
 
-interface Resumo {
-  progresso: Progresso;
-  fotos: number;
-  /** Avisos de conferência (ex.: tapete com LD ≠ LE). */
-  avisos: number;
-}
-
-function resumir(dados: Dados): Map<string, Resumo> {
-  const mapa = new Map<string, Resumo>();
+export function resumir(dados: Dados): Map<string, ResumoEquipamento> {
+  const mapa = new Map<string, ResumoEquipamento>();
   for (const eq of dados.equipamentos) {
     const itens = dados.itensPorEquipamento.get(eq.id) ?? [];
-    mapa.set(eq.id, {
-      progresso: somarProgresso(itens.map((i) => progressoItem(i, dados.medicoes.get(i.id)))),
-      fotos:
-        (dados.fotosPorAlvo.get(eq.id) ?? 0) +
-        itens.reduce((s, i) => s + (dados.fotosPorAlvo.get(i.id) ?? 0), 0),
-      avisos: itens.reduce((s, i) => s + avisosDoItem(i, dados.medicoes.get(i.id)).length, 0),
-    });
+    mapa.set(eq.id, resumoDoEquipamento(eq.id, itens, dados.medicoes, dados.fotosPorAlvo));
   }
   return mapa;
 }
@@ -71,10 +99,26 @@ export function TelaLista({ filtros, onFiltros, rodape, status }: Props) {
     for (const e of dados?.equipamentos ?? []) contagem.set(e.aba, (contagem.get(e.aba) ?? 0) + 1);
     return [...contagem];
   }, [dados]);
-  const resumos = useMemo(() => (dados ? resumir(dados) : new Map<string, Resumo>()), [dados]);
-  const filtrados = useMemo(
+  const resumos = useMemo(
+    () => (dados ? resumir(dados) : new Map<string, ResumoEquipamento>()),
+    [dados],
+  );
+  // Busca e aba primeiro; a contagem de cada botão de estado é sobre esse recorte.
+  const recorte = useMemo(
     () => filtrarEquipamentos(dados?.equipamentos ?? [], filtros.termo, filtros.aba),
-    [dados, filtros],
+    [dados, filtros.termo, filtros.aba],
+  );
+  const porEstado = useMemo(
+    () =>
+      contarPorFiltro(
+        recorte.map((e) => e.id),
+        resumos,
+      ),
+    [recorte, resumos],
+  );
+  const filtrados = useMemo(
+    () => recorte.filter((e) => passaNoFiltro(resumos.get(e.id), filtros.estado)),
+    [recorte, resumos, filtros.estado],
   );
 
   const topo = <Topo titulo={{ curto: 'PCM', completo: 'Levantamento PCM' }} />;
@@ -108,10 +152,27 @@ export function TelaLista({ filtros, onFiltros, rodape, status }: Props) {
           <EstadoDoAparelho status={status} />
           <section class="cartao vazio">
             <h2>Nenhum PCM neste aparelho</h2>
-            <p>Importe a planilha do PCM (.xls ou .xlsx). Ela fica só neste celular.</p>
+            <ol class="passos">
+              <li>
+                <strong>Importe o PCM</strong> (.xls ou .xlsx). Ele fica só neste celular.
+              </li>
+              <li>
+                <strong>Meça</strong>: abra o equipamento, preencha, marque ✓ ou ✗ e tire fotos.
+                Tudo grava sozinho, sem internet.
+              </li>
+              <li>
+                <strong>Faça o backup</strong> no fim do dia e envie o PCM atualizado.
+              </li>
+            </ol>
             <a class="botao botao--grande" href={rotas.importar}>
               <IconeArquivo />
               Importar PCM
+            </a>
+            <a class="botao botao--secundario botao--largo" href={rotas.importarExemplo}>
+              Conhecer com um exemplo
+            </a>
+            <a class="botao botao--texto" href={rotas.ajuda}>
+              O que cada sinal quer dizer
             </a>
             <p class="suave">Trocando de celular? Restaure o backup do outro aparelho.</p>
             <a class="botao botao--secundario botao--largo" href={rotas.restaurar}>
@@ -173,6 +234,20 @@ export function TelaLista({ filtros, onFiltros, rodape, status }: Props) {
               </option>
             ))}
           </select>
+          <div class="filtro-estado" role="group" aria-label="Filtrar por estado">
+            {FILTROS_ESTADO.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                class="opcao filtro-estado-botao"
+                aria-pressed={filtros.estado === f.id}
+                onClick={() => onFiltros({ ...filtros, estado: f.id })}
+              >
+                {f.rotulo}
+                <span class="filtro-estado-n">{porEstado[f.id]}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <p class="contagem" aria-live="polite">
@@ -183,8 +258,14 @@ export function TelaLista({ filtros, onFiltros, rodape, status }: Props) {
 
         {filtrados.length === 0 ? (
           <div class="cartao vazio">
-            <p>Nada encontrado para “{filtros.termo}”.</p>
-            <button type="button" class="botao" onClick={() => onFiltros({ termo: '', aba: '' })}>
+            <p>
+              {filtros.estado && recorte.length > 0
+                ? semResultado(filtros.estado)
+                : filtros.termo
+                  ? `Nada encontrado para “${filtros.termo}”.`
+                  : 'Nada encontrado.'}
+            </p>
+            <button type="button" class="botao" onClick={() => onFiltros(SEM_FILTROS)}>
               Limpar filtros
             </button>
           </div>

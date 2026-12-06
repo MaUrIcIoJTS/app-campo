@@ -3,6 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import type { Foto } from '../db/esquema.ts';
 import { fotosDosAlvos } from '../db/repositorio.ts';
 import { emOrdem } from '../dominio/fotos.ts';
+import { legendaDasMarcas, proximaLetra, type Marca } from '../dominio/marcas.ts';
 import { useDados } from './dados.tsx';
 import {
   apagar,
@@ -10,6 +11,10 @@ import {
   cameraAbrindo,
   cameraCancelada,
   dispensarAviso,
+  descarregarMarcas,
+  marcasPedidas,
+  pedirMarcas,
+  useGravacaoDeMarcas,
   ouvirFotos,
   receberFotos,
   secaoDe,
@@ -18,7 +23,7 @@ import {
   useEstadoFotos,
   type Destino,
 } from './fotos.ts';
-import { IconeCamera, IconeErro, IconeGaleria } from './Icones.tsx';
+import { IconeCamera, IconeErro, IconeGaleria, IconeMarcar } from './Icones.tsx';
 
 interface FotosNaTela {
   equipamentoId: string;
@@ -287,10 +292,22 @@ function BotaoFoto({
 
 function Miniatura({ foto, rotulo, onAbrir }: { foto: Foto; rotulo: string; onAbrir: () => void }) {
   const url = useUrl(foto.miniatura ?? foto.blob); // foto antiga, sem miniatura: usa a grande
+  const gravacao = useGravacaoDeMarcas(foto.id);
   return (
     <button type="button" class="miniatura" aria-label={rotulo} onClick={onAbrir}>
       <img src={url} alt="" decoding="async" loading="lazy" />
       {foto.daPlaca && <span class="miniatura-selo">Placa</span>}
+      {gravacao === 'erro' ? (
+        <span class="miniatura-selo miniatura-selo--cotas miniatura-selo--erro">
+          ⚠ Cotas não salvas
+        </span>
+      ) : (
+        !!foto.marcas?.length && (
+          <span class="miniatura-selo miniatura-selo--cotas" title={legendaDasMarcas(foto.marcas)}>
+            {foto.marcas.length === 1 ? '1 cota' : `${foto.marcas.length} cotas`}
+          </span>
+        )
+      )}
     </button>
   );
 }
@@ -315,6 +332,9 @@ function pontoNaImagem(e: MouseEvent, img: HTMLImageElement): { x: number; y: nu
  * Foto em tela cheia. Tocar na foto amplia ali (e rola com um dedo, sem pinça); tocar de novo
  * mostra inteira. "Apagar" (em cima) pede confirmação embaixo; nenhum toque repetido no
  * mesmo lugar — nem no "Apagar", nem no "Fechar" — cai no "Sim, apagar".
+ *
+ * "Marcar cotas": dois toques na foto fazem uma cota (A, B, C…) e o técnico pode escrever a
+ * medida. Grava sozinho a cada cota (e a medida, ~400 ms depois de digitar); o JPEG não muda.
  */
 function FotoAmpliada({
   foto,
@@ -334,19 +354,41 @@ function FotoAmpliada({
   const [apagando, setApagando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
+  const [marcando, setMarcando] = useState(false);
+  // Começa do que ainda está na fila (cota que não gravou), não da versão do banco.
+  const [marcas, setMarcas] = useState<Marca[]>(() => marcasPedidas(foto.id) ?? foto.marcas ?? []);
+  const [desfeita, setDesfeita] = useState<Marca | null>(null);
+  const [focoNaMedida, setFocoNaMedida] = useState(false);
+  const [pendente, setPendente] = useState<{ x: number; y: number } | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
   const aoFecharRef = useRef(onFechar);
   useEffect(() => {
     aoFecharRef.current = onFechar;
   }, [onFechar]);
 
+  const gravacao = useGravacaoDeMarcas(foto.id);
+  function mudarMarcas(lista: Marca[], { depois = false } = {}) {
+    setMarcas(lista);
+    pedirMarcas(foto, lista, depois);
+  }
+
   useEffect(() => {
     const d = dialogoRef.current;
     if (!d) return;
     d.showModal(); // o "voltar" do Android fecha o diálogo (evento close)
-    const fechou = () => aoFecharRef.current();
+    void descarregarMarcas(); // cota que não gravou antes: tenta de novo
+    const fechou = () => {
+      void descarregarMarcas(); // medida digitada há menos de 400 ms
+      aoFecharRef.current();
+    };
+    const escondeu = () => document.visibilityState === 'hidden' && void descarregarMarcas();
     d.addEventListener('close', fechou);
+    document.addEventListener('visibilitychange', escondeu);
+    window.addEventListener('pagehide', escondeu);
     return () => {
       d.removeEventListener('close', fechou);
+      document.removeEventListener('visibilitychange', escondeu);
+      window.removeEventListener('pagehide', escondeu);
       if (d.open) d.close();
     };
   }, []);
@@ -372,6 +414,44 @@ function FotoAmpliada({
     }
   }
 
+  function tocouNaFoto(e: MouseEvent, img: HTMLImageElement) {
+    const p = pontoNaImagem(e, img);
+    if (!marcando) return setZoom(zoom ? null : p);
+    if (!pendente) return setPendente(p);
+    const nova: Marca = {
+      letra: proximaLetra(marcas),
+      x1: pendente.x,
+      y1: pendente.y,
+      x2: p.x,
+      y2: p.y,
+    };
+    setPendente(null);
+    setEditando(nova.letra);
+    setDesfeita(null);
+    mudarMarcas([...marcas, nova]);
+  }
+
+  /** Tira a última cota; "Refazer" devolve (com a medida) até a próxima cota nova. */
+  function desfazer() {
+    if (pendente) return setPendente(null);
+    const ultima = marcas.at(-1);
+    if (!ultima) return;
+    setDesfeita(ultima);
+    const lista = marcas.slice(0, -1);
+    setEditando(lista.at(-1)?.letra ?? null);
+    mudarMarcas(lista);
+  }
+
+  function refazer() {
+    if (!desfeita) return;
+    setEditando(desfeita.letra);
+    mudarMarcas([...marcas, desfeita]);
+    setDesfeita(null);
+  }
+
+  const emEdicao = marcas.find((m) => m.letra === editando) ?? null;
+  const letraDaVez = proximaLetra(marcas);
+
   return (
     <dialog ref={dialogoRef} class="foto-dialogo" aria-label={`Foto: ${titulo}`}>
       <div class="foto-dialogo-topo">
@@ -380,23 +460,120 @@ function FotoAmpliada({
           <span class="foto-dialogo-data">{dataHora(foto.criadaEm)}</span>
         </p>
         {/* Apagar fica em cima, longe do "Fechar" e do "Ampliar" (embaixo). */}
-        <button
-          type="button"
-          class="botao botao--secundario botao--perigo-contorno"
-          onClick={() => setConfirmando(true)}
-        >
-          Apagar
-        </button>
+        {!marcando && (
+          <button
+            type="button"
+            class="botao botao--secundario botao--perigo-contorno"
+            onClick={() => setConfirmando(true)}
+          >
+            Apagar
+          </button>
+        )}
       </div>
       <div ref={areaRef} class={zoom ? 'foto-area foto-area--zoom' : 'foto-area'}>
-        <img
-          class="foto-grande"
-          src={url}
-          alt={`Foto: ${titulo}`}
-          onClick={(e) => setZoom(zoom ? null : pontoNaImagem(e, e.currentTarget))}
-        />
+        <div class="foto-quadro">
+          <img
+            class={marcando ? 'foto-grande foto-grande--marcando' : 'foto-grande'}
+            src={url}
+            alt={`Foto: ${titulo}`}
+            onClick={(e) => tocouNaFoto(e, e.currentTarget)}
+          />
+          {(marcas.length > 0 || pendente) && (
+            <MarcasSobDemanda
+              marcas={marcas}
+              largura={foto.largura}
+              altura={foto.altura}
+              pendente={pendente}
+            />
+          )}
+        </div>
       </div>
-      {confirmando ? (
+      {marcando ? (
+        <div class="foto-dialogo-acoes foto-marcar" role="group" aria-label="Marcar cotas">
+          <p class="foto-marcar-instrucao" aria-live="polite" hidden={focoNaMedida}>
+            {pendente
+              ? `Toque no fim da cota ${letraDaVez}.`
+              : `Toque no começo da cota ${letraDaVez}.`}
+            {gravacao === 'salvando' && <span class="suave"> Salvando…</span>}
+          </p>
+          {gravacao === 'erro' && (
+            <p class="erro foto-marcar-erro" role="alert">
+              <IconeErro />
+              Cotas não salvas. Veja o espaço do celular; tento de novo a cada mudança.
+            </p>
+          )}
+          {emEdicao && !pendente && (
+            <div class="foto-marcar-medida">
+              <label class="campo-med-rotulo" for="medida-da-cota">
+                Medida da cota {emEdicao.letra} <span class="unidade">(opcional)</span>
+              </label>
+              <input
+                id="medida-da-cota"
+                class="campo"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                enterKeyHint="done"
+                placeholder="Ex.: 1510"
+                value={emEdicao.texto ?? ''}
+                onInput={(e) => {
+                  const texto = e.currentTarget.value;
+                  mudarMarcas(
+                    marcas.map((m) =>
+                      m.letra === emEdicao.letra
+                        ? { ...m, ...(texto ? { texto } : { texto: undefined }) }
+                        : m,
+                    ),
+                    { depois: true },
+                  );
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                onFocus={() => setFocoNaMedida(true)}
+                onBlur={() => {
+                  setFocoNaMedida(false);
+                  void descarregarMarcas();
+                }}
+              />
+            </div>
+          )}
+          {desfeita && !pendente ? (
+            <button type="button" class="botao botao--secundario" onClick={refazer}>
+              Refazer {desfeita.letra}
+            </button>
+          ) : (
+            <button
+              type="button"
+              class="botao botao--secundario"
+              disabled={!pendente && marcas.length === 0}
+              onClick={desfazer}
+            >
+              Desfazer
+            </button>
+          )}
+          {!focoNaMedida && (
+            <button
+              type="button"
+              class="botao botao--secundario"
+              onClick={() => setZoom(zoom ? null : { x: 0.5, y: 0.5 })}
+            >
+              {zoom ? 'Ver inteira' : 'Ampliar'}
+            </button>
+          )}
+          <button
+            type="button"
+            class="botao"
+            onClick={() => {
+              setPendente(null);
+              setEditando(null);
+              setDesfeita(null);
+              setMarcando(false);
+              void descarregarMarcas();
+            }}
+          >
+            Concluir
+          </button>
+        </div>
+      ) : confirmando ? (
         // "Não, manter" na largura toda, no lugar dos botões de baixo: tocar onde estava o
         // "Fechar" (ou o "Ampliar") nunca apaga.
         <div class="foto-dialogo-acoes foto-confirmar" role="group" aria-label="Confirmar">
@@ -433,6 +610,17 @@ function FotoAmpliada({
           >
             {zoom ? 'Ver inteira' : 'Ampliar'}
           </button>
+          <button
+            type="button"
+            class="botao botao--secundario"
+            onClick={() => {
+              setMarcando(true);
+              setEditando(null);
+            }}
+          >
+            <IconeMarcar />
+            {marcas.length > 0 ? 'Cotas' : 'Marcar cotas'}
+          </button>
           <button type="button" class="botao" autoFocus onClick={() => dialogoRef.current?.close()}>
             Fechar
           </button>
@@ -440,4 +628,26 @@ function FotoAmpliada({
       )}
     </dialog>
   );
+}
+
+// O desenho das cotas vem num chunk à parte (fica no precache: abre offline).
+type ModuloDesenho = typeof import('./DesenhoDasMarcas.tsx');
+let desenhoCarregado: ModuloDesenho | null = null;
+
+function MarcasSobDemanda(props: Parameters<ModuloDesenho['DesenhoDasMarcas']>[0]) {
+  const [m, setM] = useState(desenhoCarregado);
+  useEffect(() => {
+    if (desenhoCarregado) return;
+    let vivo = true;
+    import('./DesenhoDasMarcas.tsx')
+      .then((mod) => {
+        desenhoCarregado = mod;
+        if (vivo) setM(mod);
+      })
+      .catch((e: unknown) => console.error('Desenho das cotas não carregou', e));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return m ? <m.DesenhoDasMarcas {...props} /> : null;
 }

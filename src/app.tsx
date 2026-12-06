@@ -9,10 +9,9 @@ import { rotas, useRota, voltarPara } from './ui/rota.ts';
 import { TelaEquipamento } from './ui/TelaEquipamento.tsx';
 import { TelaExportar } from './ui/TelaExportar.tsx';
 import { TelaImportar } from './ui/TelaImportar.tsx';
-import { TelaRestaurar } from './ui/TelaRestaurar.tsx';
 import { useRestaurando } from './exportar/restaurar.ts';
 import { procurarAtualizacaoAoVoltar } from './ui/atualizacao.ts';
-import { TelaLista, type Filtros } from './ui/TelaLista.tsx';
+import { guardarFiltros, lerFiltros, TelaLista, type Filtros } from './ui/TelaLista.tsx';
 import { useTema } from './ui/tema.ts';
 
 export function App() {
@@ -29,7 +28,9 @@ export function App() {
   // Restaurando: só a tela de restaurar (sair e medir agora seria apagado pela restauração).
   const restaurando = useRestaurando();
   const [tema, trocarTema] = useTema();
-  const [filtros, setFiltros] = useState<Filtros>({ termo: '', aba: '' });
+  // O Android recarrega a página depois da câmera: o filtro da lista volta igual.
+  const [filtros, setFiltros] = useState<Filtros>(lerFiltros);
+  useEffect(() => guardarFiltros(filtros), [filtros]);
   // Aviso temporário de uma tela: só aparece nela (trocar de tela não leva o aviso junto).
   const [aviso, setAviso] = useState<{ texto: string; tela: string } | null>(null);
   const [avisoAtualizacao, setAvisoAtualizacao] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export function App() {
     <ProvedorDados>
       {rota.tela === 'importar' ? (
         <TelaImportar
+          exemplo={rota.exemplo}
           onImportado={(mensagem) => {
             setAviso({ texto: mensagem, tela: 'lista' });
             voltarPara(rotas.lista);
@@ -77,10 +79,17 @@ export function App() {
         />
       ) : rota.tela === 'exportar' ? (
         <TelaExportar />
+      ) : rota.tela === 'ajuda' && !restaurando ? (
+        <AjudaSobDemanda />
       ) : restaurando || rota.tela === 'restaurar' ? (
-        <TelaRestaurar />
+        <RestaurarSobDemanda />
       ) : rota.tela === 'equipamento' ? (
-        <TelaEquipamento id={rota.id} guia={rota.guia} abaFiltrada={filtros.aba} />
+        <TelaEquipamento
+          id={rota.id}
+          guia={rota.guia}
+          abaFiltrada={filtros.aba}
+          estadoFiltrado={filtros.estado}
+        />
       ) : (
         <TelaLista
           filtros={filtros}
@@ -115,3 +124,35 @@ export function App() {
     </ProvedorDados>
   );
 }
+
+// Telas pouco usadas vêm em chunks à parte (ficam no precache: abrem offline). Depois de
+// carregadas uma vez, ficam na memória (a de restaurar fica montada durante a restauração).
+function sobDemanda<M>(carregar: () => Promise<M>, mostrar: (m: M) => preact.JSX.Element) {
+  let carregado: M | null = null;
+  return function TelaSobDemanda() {
+    const [m, setM] = useState(carregado);
+    useEffect(() => {
+      if (carregado) return;
+      let vivo = true;
+      carregar()
+        .then((mod) => {
+          carregado = mod;
+          if (vivo) setM(() => mod);
+        })
+        .catch((e: unknown) => console.error('Tela não carregou', e));
+      return () => {
+        vivo = false;
+      };
+    }, []);
+    return m ? mostrar(m) : null;
+  };
+}
+
+const AjudaSobDemanda = sobDemanda(
+  () => import('./ui/TelaAjuda.tsx'),
+  (m) => <m.TelaAjuda />,
+);
+const RestaurarSobDemanda = sobDemanda(
+  () => import('./ui/TelaRestaurar.tsx'),
+  (m) => <m.TelaRestaurar />,
+);

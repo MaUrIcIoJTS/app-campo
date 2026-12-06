@@ -104,3 +104,24 @@ describe('progresso', () => {
     expect(percentual({ preenchidos: 2, total: 3, divergencias: 0 })).toBe(66);
   });
 });
+
+describe('proximoEquipamento com filtro de estado', () => {
+  const lista = [
+    { id: 'a:1', aba: 'AREA 1' },
+    { id: 'a:2', aba: 'AREA 1' },
+    { id: 'a:3', aba: 'AREA 1' },
+    { id: 'b:1', aba: 'AREA 2' },
+  ];
+  const pendentes = new Set(['a:3', 'b:1']);
+  const aceita = (e: { id: string }) => pendentes.has(e.id);
+
+  it('pula os que não passam, mesmo que o atual não passe mais', () => {
+    expect(proximoEquipamento(lista, 'a:1', '', aceita)?.id).toBe('a:3');
+    expect(proximoEquipamento(lista, 'a:3', '', aceita)?.id).toBe('b:1');
+  });
+
+  it('com aba filtrada, não sai dela procurando o próximo', () => {
+    expect(proximoEquipamento(lista, 'a:3', 'AREA 1', aceita)).toBeNull();
+    expect(proximoEquipamento(lista, 'a:1', 'AREA 1', (e) => e.id === 'b:1')).toBeNull();
+  });
+});

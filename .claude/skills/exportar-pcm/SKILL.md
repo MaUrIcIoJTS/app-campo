@@ -117,6 +117,9 @@ e fica no precache. Código em `src/exportar/` (feito na Fase 4, 25/10/2026):
 }
 ```
 
+- Campos opcionais que o backup leva como estão (sem versão nova do formato): `Foto.marcas`
+  (cotas: `letra`, `x1…y2` de 0 a 1, `texto?`) e `Item.campos` (campos do plano de
+  levantamento). `lerBackup` valida os dois.
 - `formato`, `versao` e `resumo` vêm antes das listas. `resumo` confere que o arquivo não foi
   cortado. Foto sem `miniaturaBase64` (antiga) restaura sem miniatura e abre pelo blob grande.
 - **Memória** (300–400 fotos ≈ 250 MB de .json): NUNCA montar o .json como string nem ler com
@@ -148,6 +151,8 @@ e fica no precache. Código em `src/exportar/` (feito na Fase 4, 25/10/2026):
   `XA-TC-01_GERAL_1.jpg`. Sem TAG: nome do equipamento em slug maiúsculo, até 30 caracteres.
   Só `A–Z 0–9 - _`, sem acento nem espaço; `n` começa em 1 por item.
 - Fotos já estão comprimidas (≤ 1600 px, JPEG ~0,8): no zip use `STORE` (sem recomprimir).
+- Foto com cotas (`marcas`): vai também `<nome>_COTAS.jpg`, desenhada no canvas na hora de
+  exportar (`exportar/fotoComCotas.ts`). Se não der para desenhar, sai só a original.
 - Gerador próprio (`exportar/zip.ts`, PKZIP clássico, CRC-32): os blobs das fotos entram no Blob
   final por referência. O JSZip montaria o zip inteiro na memória — ele só é usado nos testes,
   para conferir o zip gerado.

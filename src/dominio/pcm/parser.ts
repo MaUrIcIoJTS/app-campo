@@ -16,22 +16,37 @@ import { deduzirCroqui } from '../croqui.ts';
 import { detectarTipo } from '../templates/detectar.ts';
 import { extrairTag } from './tag.ts';
 import { MARCA_ABA_DO_APP } from './exportado.ts';
+import { aplicarPlano, ehAbaDoPlano, lerPlano, type CamposDoPlano } from './plano.ts';
 
 export type Linha = readonly unknown[];
 
 const COL = { equipamento: 0, item: 1, especificacao: 2, quantidade: 3 } as const;
 const LINHA_DADOS_PADRAO = 6;
 
-/** Lê o arquivo (bytes do .xls/.xlsx) e devolve todas as abas (menos as criadas pelo app). */
+/**
+ * Lê o arquivo (bytes do .xls/.xlsx) e devolve todas as abas (menos as criadas pelo app). Uma
+ * aba "PLANO DE CAMPOS" não é de equipamentos: dá campos tipados aos itens (ver `plano.ts`).
+ */
 export function lerPcm(dados: ArrayBuffer | Uint8Array): Pcm {
   const wb = XLSX.read(dados, { type: 'array', cellDates: false, cellStyles: false });
-  return {
-    abas: wb.SheetNames.flatMap((nome) => {
-      const ws = wb.Sheets[nome];
-      const linhas = ws ? linhasDaAba(ws) : [];
-      return abaDoApp(linhas) ? [] : [parseAba(nome, linhas)];
-    }),
-  };
+  let plano: CamposDoPlano | null = null;
+  const abas = wb.SheetNames.flatMap((nome) => {
+    const ws = wb.Sheets[nome];
+    const linhas = ws ? linhasDaAba(ws) : [];
+    if (abaDoApp(linhas)) return [];
+    if (ehAbaDoPlano(linhas)) {
+      const lido = lerPlano(nome, linhas);
+      plano = plano
+        ? {
+            porItem: new Map([...plano.porItem, ...lido.porItem]),
+            avisos: [...plano.avisos, ...lido.avisos],
+          }
+        : lido;
+      return [];
+    }
+    return [parseAba(nome, linhas)];
+  });
+  return plano ? aplicarPlano({ abas }, plano) : { abas };
 }
 
 /**

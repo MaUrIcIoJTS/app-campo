@@ -6,6 +6,7 @@ import type { EquipamentoDb, ItemDb, Medicao, NotaEquipamento } from '../../src/
 import { gerarPlanilha, type DadosDaPlanilha } from '../../src/exportar/planilha.ts';
 import { lerPcm } from '../../src/dominio/pcm/parser.ts';
 import { registrosDoPcm } from '../../src/dominio/reimportacao.ts';
+import { novoItemManual } from '../../src/dominio/itemManual.ts';
 
 const FIXTURES = ['tests/fixtures/pcm-ficticio.xls', 'tests/fixtures/pcm-ficticio.xlsx'];
 
@@ -320,6 +321,36 @@ describe('rede de segurança', () => {
     const a1 = aba(wb, 'AREA 1');
     expect(a1.doApp(tapete.linha! + 1)).toEqual(['', '', '', '']);
     expect(r.itensForaDoPcm).toBe(2);
+  });
+
+  it('item criado em campo vai para "Fora do PCM" com a medida; reimportar o .xlsx não o cria', () => {
+    const { dados, tapete } = cenario(FIXTURES[0]!);
+    const manual: ItemDb = {
+      ...novoItemManual(tapete.equipamentoId, 'viga de apoio', 'perfil', 1e5, 'x1'),
+    };
+    const medicoes = new Map(dados.medicoes).set(manual.id, {
+      itemId: manual.id,
+      valores: { anotado: 'sem acesso' },
+      conferencia: {},
+      observacao: 'atrás do chute',
+      atualizadaEm: '2026-10-26T13:40:00.000Z',
+    });
+    const r = gerarPlanilha({ ...dados, itens: [...dados.itens, manual], medicoes });
+    const wb = XLSX.read(r.bytes);
+    const fora = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['Fora do PCM']!, {
+      header: 1,
+      defval: '',
+      raw: false,
+    });
+    const linha = fora.find((l) => l.includes('VIGA DE APOIO'));
+    expect(linha?.join(' | ')).toContain('Medido / anotado: sem acesso');
+    expect(linha?.join(' | ')).toContain('atrás do chute');
+    // Como PCM, o arquivo exportado continua dando os mesmos equipamentos e itens.
+    const relido = lerPcm(r.bytes);
+    const nomes = relido.abas.flatMap((a) =>
+      a.equipamentos.flatMap((e) => e.itens.map((i) => i.nome)),
+    );
+    expect(nomes).not.toContain('VIGA DE APOIO');
   });
 
   it('equipamento fora do PCM atual (órfão) vai inteiro para "Fora do PCM"', () => {

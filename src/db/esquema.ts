@@ -4,6 +4,7 @@
  */
 import type { DBSchema, IDBPDatabase, IDBPTransaction } from 'idb';
 import type { EquipamentoPcm, ItemPcm } from '../dominio/tipos.ts';
+import type { Marca } from '../dominio/marcas.ts';
 
 export const NOME_BANCO = 'levantamento-pcm';
 
@@ -65,6 +66,8 @@ export interface Foto {
   miniatura?: Blob;
   /** Foto da placa do motor/redutor. */
   daPlaca?: boolean;
+  /** Cotas marcadas na foto (dado; o JPEG não muda). Campo opcional: sem versão nova. */
+  marcas?: Marca[];
 }
 
 export interface Meta {

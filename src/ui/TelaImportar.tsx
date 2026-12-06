@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Pcm } from '../dominio/tipos.ts';
 import {
   DadosMudaramDuranteImportacao,
@@ -12,9 +12,18 @@ import { emOperacaoCritica, filaDeGravacao, semRecarregarDurante } from '../db/s
 import { useDados } from './dados.tsx';
 import { rotas } from './rota.ts';
 import { Topo } from './Topo.tsx';
+import { NOME_DO_EXEMPLO } from '../dominio/nomeDoExemplo.ts';
 import { IconeAviso, IconeErro } from './Icones.tsx';
 
-type Previa = { etapa: 'previa'; arquivo: File; pcm: Pcm; previa: PreviaImportacao; id: string };
+type Previa = {
+  etapa: 'previa';
+  arquivo: File;
+  pcm: Pcm;
+  previa: PreviaImportacao;
+  id: string;
+  /** O PCM atual é o de exemplo (e o novo não): pode descartar o que foi medido nele. */
+  doExemplo?: boolean;
+};
 type Etapa =
   | { etapa: 'escolher' }
   | { etapa: 'lendo'; nome: string }
@@ -39,15 +48,47 @@ const ERRO = {
 const dataCurta = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function TelaImportar({ onImportado }: { onImportado: (mensagem: string) => void }) {
+export function TelaImportar({
+  onImportado,
+  exemplo = false,
+}: {
+  onImportado: (mensagem: string) => void;
+  /** Veio de "Conhecer com um exemplo": já abre a prévia do PCM de exemplo. */
+  exemplo?: boolean;
+}) {
   const { dados, recarregar } = useDados();
   const [estado, setEstado] = useState<Etapa>({ etapa: 'escolher' });
   const erro = (mensagem: string) => setEstado({ etapa: 'erro', mensagem });
+
+  const pediuExemplo = useRef(false);
+  useEffect(() => {
+    if (!exemplo || pediuExemplo.current) return;
+    pediuExemplo.current = true;
+    void abrirExemplo();
+    // Uma vez só, ao abrir a tela pelo "Conhecer com um exemplo".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exemplo]);
 
   async function escolheu(input: HTMLInputElement) {
     const arquivo = input.files?.[0];
     input.value = ''; // permite escolher o mesmo arquivo de novo
     if (!arquivo) return;
+    await lerArquivo(arquivo);
+  }
+
+  async function abrirExemplo() {
+    let arquivo: File;
+    try {
+      const { arquivoDoExemplo } = await import('../exportar/exemplo.ts');
+      arquivo = arquivoDoExemplo();
+    } catch (e) {
+      console.error(e);
+      return erro(ERRO.app);
+    }
+    await lerArquivo(arquivo);
+  }
+
+  async function lerArquivo(arquivo: File) {
     setEstado({ etapa: 'lendo', nome: arquivo.name });
 
     // Medidas na fila entram no plano; se não gravaram, não dá para importar com segurança.
@@ -77,7 +118,17 @@ export function TelaImportar({ onImportado }: { onImportado: (mensagem: string) 
 
     const id = `imp-${Date.now()}`;
     try {
-      setEstado({ etapa: 'previa', arquivo, pcm, previa: await previaImportacao(pcm, id), id });
+      // Trocando o PCM de exemplo pelo real: por padrão, o que foi medido no exemplo sai.
+      const doExemplo =
+        dados?.importacao?.nomeArquivo === NOME_DO_EXEMPLO && arquivo.name !== NOME_DO_EXEMPLO;
+      setEstado({
+        etapa: 'previa',
+        arquivo,
+        pcm,
+        previa: await previaImportacao(pcm, id, { descartarDados: doExemplo }),
+        id,
+        doExemplo,
+      });
     } catch (e) {
       console.error(e);
       erro(ERRO.aparelho);
@@ -128,6 +179,18 @@ export function TelaImportar({ onImportado }: { onImportado: (mensagem: string) 
               <p>Escolha a planilha do PCM (.xls ou .xlsx). Os dados ficam só neste aparelho.</p>
             )}
             <BotaoArquivo onEscolher={escolheu} />
+            {!dados?.importacao && (
+              <>
+                <p class="suave">Sem a planilha agora? Conheça o app com um PCM inventado.</p>
+                <button
+                  type="button"
+                  class="botao botao--secundario botao--largo"
+                  onClick={() => void abrirExemplo()}
+                >
+                  Abrir exemplo
+                </button>
+              </>
+            )}
           </section>
         )}
 
@@ -138,7 +201,19 @@ export function TelaImportar({ onImportado }: { onImportado: (mensagem: string) 
         )}
 
         {estado.etapa === 'previa' && (
-          <Previa estado={estado} atual={dados?.importacao ?? null} onConfirmar={confirmar} />
+          <Previa
+            estado={estado}
+            atual={dados?.importacao ?? null}
+            onConfirmar={confirmar}
+            onDescartar={(descartarDados) =>
+              void previaImportacao(estado.pcm, estado.id, { descartarDados })
+                .then((previa) => setEstado({ ...estado, previa }))
+                .catch((e: unknown) => {
+                  console.error(e);
+                  erro(ERRO.aparelho);
+                })
+            }
+          />
         )}
 
         {estado.etapa === 'gravando' && (
@@ -188,16 +263,25 @@ function Previa({
   estado,
   atual,
   onConfirmar,
+  onDescartar,
 }: {
   estado: Previa;
   atual: ImportacaoResumo | null;
   onConfirmar: (e: Previa) => void;
+  onDescartar: (descartar: boolean) => void;
 }) {
   const { pcm, previa, arquivo } = estado;
   const { existentes, plano } = previa;
   const { resumo } = plano;
   const temDados = existentes.medicoes + existentes.fotos + existentes.notas > 0;
-  const avisos = pcm.abas.flatMap((a) => a.avisos.map((t) => `${a.nome}: ${t}`));
+  const avisos = [
+    ...pcm.abas.flatMap((a) => a.avisos.map((t) => `${a.nome}: ${t}`)),
+    ...(pcm.avisos ?? []),
+  ];
+  const comPlano = pcm.abas.reduce(
+    (s, a) => s + a.equipamentos.reduce((t, e) => t + e.itens.filter((i) => i.campos).length, 0),
+    0,
+  );
   const orfaos = [
     resumo.orfaosItens > 0 && plural(resumo.orfaosItens, 'item', 'itens'),
     resumo.orfaosEquipamentos > 0 &&
@@ -236,6 +320,13 @@ function Previa({
         </tbody>
       </table>
 
+      {comPlano > 0 && (
+        <p class="previa-plano">
+          Plano de levantamento:{' '}
+          {plural(comPlano, 'item com campos próprios', 'itens com campos próprios')}.
+        </p>
+      )}
+
       {avisos.length > 0 && (
         <div class="aviso aviso--bloco">
           <strong>
@@ -250,7 +341,22 @@ function Previa({
         </div>
       )}
 
-      {temDados && (
+      {temDados && estado.doExemplo && (
+        <label class="aviso aviso--bloco previa-exemplo">
+          <input
+            type="checkbox"
+            checked={!!previa.descartarDados}
+            onChange={(e) => onDescartar(e.currentTarget.checked)}
+          />
+          <span>
+            <strong>Apagar o que medi e fotografei no exemplo</strong> (
+            {plural(existentes.medicoes, 'item medido', 'itens medidos')},{' '}
+            {plural(existentes.fotos, 'foto', 'fotos')}). Desmarcado, fica como “Fora do PCM atual”.
+          </span>
+        </label>
+      )}
+
+      {temDados && !previa.descartarDados && (
         <div class="aviso aviso--bloco">
           <p>
             Este aparelho tem {plural(existentes.medicoes, 'item medido', 'itens medidos')},{' '}

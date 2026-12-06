@@ -13,7 +13,7 @@ import { emOrdem } from '../dominio/fotos.ts';
 import { emOperacaoCritica, filaDeGravacao } from '../db/salvamento.ts';
 import { gerarBackup } from './backup.ts';
 import { MIME, nomeDaPlanilha, nomeDoBackup, nomeDoZip, nomesDasFotos } from './nomes.ts';
-import { gerarZip } from './zip.ts';
+import { gerarZip, type ArquivoDoZip } from './zip.ts';
 
 export { VERSAO_APP };
 
@@ -95,11 +95,26 @@ export async function prepararZip(aoProgredir?: Progresso): Promise<File> {
   const t = await retratoParaExportar();
   if (t.fotos.length === 0) throw new ErroAoPreparar('Ainda não há fotos neste aparelho.');
   const nomes = nomesDasFotos(t.fotos, t.equipamentos, t.itens);
-  const arquivos = emOrdem(t.fotos).map((f) => ({
-    nome: nomes.get(f.id)!,
-    blob: f.blob, // o blob do banco entra no zip por referência (não copia)
-    data: new Date(f.criadaEm),
-  }));
+  const arquivos: ArquivoDoZip[] = [];
+  for (const f of emOrdem(t.fotos)) {
+    const nome = nomes.get(f.id)!;
+    const data = new Date(f.criadaEm);
+    // o blob do banco entra no zip por referência (não copia)
+    arquivos.push({ nome, blob: f.blob, data });
+    // Foto com cotas marcadas: vai também a cópia com as cotas desenhadas. Se não der para
+    // desenhar, sai só a original (nunca impede exportar).
+    if (f.marcas?.length) {
+      try {
+        // Chunk à parte (fica no precache): só carrega se alguma foto tem cotas.
+        const { fotoComCotas } = await import('./fotoComCotas.ts');
+        const comCotas = await fotoComCotas(f);
+        if (comCotas)
+          arquivos.push({ nome: nome.replace(/\.jpg$/, '_COTAS.jpg'), blob: comCotas, data });
+      } catch (e) {
+        console.error('Cotas não desenhadas na cópia da foto', e);
+      }
+    }
+  }
   const agora = new Date();
   const blob = await gerarZip(arquivos, aoProgredir);
   return new File([blob], nomeDoZip(agora), { type: MIME.zip });

@@ -1,7 +1,7 @@
 import type { Medicao } from '../db/esquema.ts';
 import { chavePerimetro } from './croqui.ts';
-import { TEMPLATES, type CampoTemplate } from './templates/registro.ts';
-import type { TipoItem } from './tipos.ts';
+import { templateDoItem, type CampoTemplate } from './templates/registro.ts';
+import type { ItemPcm, TipoItem } from './tipos.ts';
 
 export interface Progresso {
   preenchidos: number;
@@ -15,8 +15,11 @@ const VAZIO: Progresso = { preenchidos: 0, total: 0, divergencias: 0 };
  * Campo conta como feito se tem valor OU foi marcado ✓/✗/"não tem" (conferido sem digitar).
  * No croqui, o Ø medido pelo perímetro também conta.
  */
-export function progressoItem(item: { tipo: TipoItem }, medicao?: Medicao): Progresso {
-  const campos = TEMPLATES[item.tipo].campos;
+export function progressoItem(
+  item: { tipo: TipoItem; campos?: ItemPcm['campos'] },
+  medicao?: Medicao,
+): Progresso {
+  const campos = templateDoItem(item).campos;
   if (!medicao) return { ...VAZIO, total: campos.length };
   const temTexto = (chave: string) => (medicao.valores[chave] ?? '').trim() !== '';
   const feito = (c: CampoTemplate) =>

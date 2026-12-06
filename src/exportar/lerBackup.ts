@@ -7,6 +7,7 @@
  * e as listas em elementos, e cada elemento (≤ ~1,5 MB) passa por um `JSON.parse` sozinho.
  * Cada foto vira Blob na hora e a string some.
  */
+import { marcasValidas } from '../dominio/marcas.ts';
 import { ehMedicao, ehNota } from '../db/edicao.ts';
 import { VERSAO_BANCO, type Foto, type Importacao } from '../db/esquema.ts';
 import type { TudoDoBanco } from '../db/repositorio.ts';
@@ -290,6 +291,28 @@ function lerEquipamento(v: unknown, k: number): TudoDoBanco['equipamentos'][numb
   throw new BackupInvalido(MENSAGEM.estragado(`equipamento ${k + 1}`));
 }
 
+const TIPOS_DE_CAMPO = new Set(['numero', 'texto', 'opcoes']);
+
+/** Campos do plano de levantamento guardados no item (ver `dominio/pcm/plano.ts`). */
+function camposDoPlanoValidos(campos: unknown): boolean {
+  return (
+    Array.isArray(campos) &&
+    campos.every(
+      (c: unknown) =>
+        ehObjeto(c) &&
+        ehTexto(c.id) &&
+        ehTexto(c.rotulo) &&
+        ehTexto(c.tipo) &&
+        TIPOS_DE_CAMPO.has(c.tipo) &&
+        (c.unidade === undefined || ehTexto(c.unidade)) &&
+        (c.min === undefined || ehNumero(c.min)) &&
+        (c.max === undefined || ehNumero(c.max)) &&
+        (c.dica === undefined || ehTexto(c.dica)) &&
+        (c.opcoes === undefined || (Array.isArray(c.opcoes) && c.opcoes.every(ehTexto))),
+    )
+  );
+}
+
 function lerItem(v: unknown, k: number): TudoDoBanco['itens'][number] {
   if (
     ehObjeto(v) &&
@@ -306,6 +329,8 @@ function lerItem(v: unknown, k: number): TudoDoBanco['itens'][number] {
   ) {
     // Tipo de item que este app não conhece: backup de uma versão mais nova.
     if (!Object.hasOwn(TEMPLATES, v.tipo)) throw new BackupInvalido(MENSAGEM.versaoNova);
+    if (v.campos !== undefined && !camposDoPlanoValidos(v.campos))
+      throw new BackupInvalido(MENSAGEM.estragado(`item ${k + 1}`));
     return v as unknown as TudoDoBanco['itens'][number];
   }
   throw new BackupInvalido(MENSAGEM.estragado(`item ${k + 1}`));
@@ -337,7 +362,8 @@ function lerFoto(v: unknown, k: number): Foto {
     !ehTexto(v.criadaEm) ||
     !ehNumero(v.largura) ||
     !ehNumero(v.altura) ||
-    (v.daPlaca !== undefined && typeof v.daPlaca !== 'boolean')
+    (v.daPlaca !== undefined && typeof v.daPlaca !== 'boolean') ||
+    (v.marcas !== undefined && !marcasValidas(v.marcas))
   )
     throw new BackupInvalido(MENSAGEM.estragado(onde));
   const { tipo, base64, miniaturaTipo, miniaturaBase64, ...resto } = v;

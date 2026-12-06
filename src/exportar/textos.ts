@@ -10,7 +10,7 @@ import {
 import { campoDoTambor, rotuloDoTambor } from '../dominio/guias.ts';
 import { deltaDoCampo } from '../dominio/medicao.ts';
 import { formatarDelta, formatarNumero } from '../dominio/numeros.ts';
-import { TEMPLATES, type CampoTemplate } from '../dominio/templates/registro.ts';
+import { TEMPLATES, templateDoItem, type CampoTemplate } from '../dominio/templates/registro.ts';
 import type { ItemPcm } from '../dominio/tipos.ts';
 
 /**
@@ -106,7 +106,7 @@ export function textoMedido(
 ): string {
   const partes: string[] = [];
   if (m) {
-    const campos = TEMPLATES[item.tipo].campos;
+    const campos = templateDoItem(item).campos;
     for (const c of campos) {
       const valor = valorDoCampo(c, item, m);
       if (valor !== null) partes.push(`${c.letra ? `${c.letra} — ` : ''}${c.rotulo}: ${valor}`);
@@ -133,7 +133,7 @@ export function textoConferencia(
   tambores: NosTambores | null = null,
 ): string {
   const conferencia: Medicao['conferencia'] = m?.conferencia ?? {};
-  const campos = TEMPLATES[item.tipo].campos;
+  const campos = templateDoItem(item).campos;
   const rotulo = new Map(campos.map((c) => [c.id, c.rotulo]));
   const ordem = [...campos.map((c) => c.id), ...Object.keys(conferencia)];
   const divergentes = [...new Set(ordem)]

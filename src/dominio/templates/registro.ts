@@ -1,4 +1,4 @@
-import type { ItemPcm, TipoItem } from '../tipos.ts';
+import type { CampoPlano, ItemPcm, TipoItem } from '../tipos.ts';
 import { parseCodigoRolete, type CodigoRolete } from '../rolete.ts';
 import { normalizar } from '../texto.ts';
 import * as x from './extratores.ts';
@@ -443,4 +443,41 @@ export const TEMPLATES: Readonly<Record<TipoItem, TemplateItem>> = {
 
 export function templateDe(tipo: TipoItem): TemplateItem {
   return TEMPLATES[tipo];
+}
+
+/** Campo do plano de levantamento com faixa plausível (para o aviso "fora do esperado"). */
+export type CampoComFaixa = CampoTemplate & { min?: number; max?: number };
+
+/** Nome do "template" de um item com campos do plano (aba "PLANO DE CAMPOS"). */
+export const NOME_DO_PLANO = 'Plano de levantamento';
+
+const cacheDoPlano = new WeakMap<readonly CampoPlano[], TemplateItem>();
+
+/**
+ * Campos do item: os do plano de levantamento, se o item tiver, senão os do tipo. Use sempre
+ * esta função (e não `TEMPLATES[item.tipo]`) para ler os campos de um item.
+ */
+export function templateDoItem(item: Pick<ItemPcm, 'tipo' | 'campos'>): TemplateItem {
+  const campos = item.campos;
+  if (!campos || campos.length === 0) return TEMPLATES[item.tipo];
+  let t = cacheDoPlano.get(campos);
+  if (!t) {
+    t = {
+      tipo: item.tipo,
+      nome: NOME_DO_PLANO,
+      desenhos: [],
+      campos: campos.map((c): CampoComFaixa => ({
+        id: c.id,
+        rotulo: c.rotulo,
+        tipo: c.tipo,
+        ...(c.unidade && { unidade: c.unidade }),
+        ...(c.opcoes && { opcoes: c.opcoes }),
+        ...(c.dica && { dica: c.dica }),
+        ...(c.min !== undefined && { min: c.min }),
+        ...(c.max !== undefined && { max: c.max }),
+      })),
+    };
+    cacheDoPlano.set(campos, t);
+  }
+  return t;
 }

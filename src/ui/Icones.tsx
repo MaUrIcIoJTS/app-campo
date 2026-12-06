@@ -231,3 +231,44 @@ export function IconeAparelho() {
     </Icone>
   );
 }
+
+/** Sinal de mais: acrescentar (item criado em campo). */
+export function IconeMais() {
+  return (
+    <Icone>
+      <path d="M12 5v14M5 12h14" />
+    </Icone>
+  );
+}
+
+/** Ponto de interrogação num círculo: o que quer dizer (glossário). */
+export function IconeAjuda() {
+  return (
+    <Icone>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8" />
+      <path d="M12 17.2v.1" />
+    </Icone>
+  );
+}
+
+/** Seta com a letra da cota: marcar na foto. */
+export function IconeMarcar() {
+  return (
+    <Icone>
+      <path d="M4 20L20 4" />
+      <path d="M4 20v-5M4 20h5M20 4h-5M20 4v5" />
+    </Icone>
+  );
+}
+
+/** Três pontos: mais opções do campo ("Sem acesso", "≈ Estimado"). */
+export function IconeOpcoes() {
+  return (
+    <Icone>
+      <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.6" fill="currentColor" />
+    </Icone>
+  );
+}

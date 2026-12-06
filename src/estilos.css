@@ -672,6 +672,29 @@ select.campo {
   gap: 8px;
 }
 
+/* Filtro por estado: 5 chips em grade (sem rolagem lateral em 360 px), com a contagem. */
+.filtro-estado {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.opcao.filtro-estado-botao {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 68px;
+  padding: 10px 6px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.filtro-estado-n {
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
 /* Barra de busca do Material: pílula com a lupa. */
 .busca {
   position: relative;
@@ -2339,6 +2362,13 @@ html:has(.foto-dialogo[open]) {
   background: #000;
 }
 
+/* Foto e cotas no mesmo quadro: o SVG das cotas acompanha a foto (inteira ou ampliada). */
+.foto-quadro {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
 .foto-grande {
   display: block;
   width: 100%;
@@ -2347,12 +2377,83 @@ html:has(.foto-dialogo[open]) {
   cursor: zoom-in;
 }
 
+.foto-grande--marcando {
+  cursor: crosshair;
+}
+
 /* Ampliada: 2,5× a largura da tela; rola com um dedo (sem pinça, que é difícil de luva). */
-.foto-area--zoom .foto-grande {
+.foto-area--zoom .foto-quadro {
   width: 250%;
+  height: auto;
+}
+
+.foto-area--zoom .foto-grande {
+  width: 100%;
   max-width: none;
   height: auto;
   cursor: zoom-out;
+}
+
+.foto-area--zoom .foto-grande--marcando {
+  cursor: crosshair;
+}
+
+.foto-marcas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Amarelo com contorno preto: lê sobre aço, concreto e céu, ao sol. */
+.marca-contorno {
+  stroke: #000;
+  stroke-linecap: round;
+}
+
+.marca-linha {
+  stroke: #ffd600;
+  stroke-linecap: round;
+}
+
+.marca-ponta {
+  fill: #ffd600;
+  stroke: #000;
+}
+
+.marca-ponta--pendente {
+  fill: #ff6d00;
+}
+
+.marca-texto {
+  fill: #ffd600;
+  stroke: #000;
+  paint-order: stroke;
+  font-weight: 700;
+}
+
+.foto-marcar .foto-marcar-instrucao,
+.foto-marcar .foto-marcar-erro,
+.foto-marcar .foto-marcar-medida {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.foto-marcar-instrucao {
+  font-weight: 500;
+}
+
+.foto-marcar-medida {
+  display: grid;
+  gap: 4px;
+}
+
+.miniatura-selo--cotas {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  left: auto;
 }
 
 .foto-dialogo-acoes {
@@ -2645,4 +2746,210 @@ html:has(.foto-dialogo[open]) {
   aspect-ratio: 300 / 300;
   max-width: 420px;
   margin: 0 auto;
+}
+
+/* ---- Item criado em campo ----------------------------------------------------------- */
+
+.adicionar-item {
+  margin-top: 16px;
+}
+
+.adicionar-item-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.adicionar-item-form .campo-med-rotulo {
+  margin-top: 4px;
+}
+
+.adicionar-item-acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* Longe do "Próximo item": separado por espaço e só em itens criados em campo. */
+.apagar-item {
+  margin-top: 24px;
+}
+
+.apagar-item-dica {
+  display: block;
+  margin-top: 16px;
+}
+
+.apagar-item-confirmar {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+/* ---- Primeiros passos (aparelho vazio) ------------------------------------------------ */
+
+.passos {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding-left: 1.5em;
+  text-align: left;
+  line-height: 1.4;
+}
+
+/* ---- Glossário ("?") e Ajuda ------------------------------------------------------------ */
+
+.item-tipo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.campo-med-rotulo-linha {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 48 px de alvo sem aumentar a linha do rótulo (margem negativa). */
+.ajuda-termo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--toque);
+  height: var(--toque);
+  margin: -12px -8px -12px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--primaria);
+  cursor: pointer;
+}
+
+.ajuda-termo .icone {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.ajuda-termo:active,
+.ajuda-termo[aria-expanded='true'] {
+  background: var(--primaria-container);
+}
+
+.glossario {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--primaria-container);
+  color: var(--primaria-container-texto);
+  line-height: 1.4;
+}
+
+.glossario dt {
+  font-weight: 700;
+}
+
+.glossario dd {
+  margin: 0;
+}
+
+.legenda {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legenda li {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.legenda-exemplo {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.legenda-exemplo .nao-tem,
+.legenda-exemplo .conferir-botao {
+  pointer-events: none;
+}
+
+.indicador-exemplo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--pilula);
+  background: var(--ok-container, #c4eed0);
+  color: var(--ok-container-texto, #072711);
+  font-weight: 500;
+}
+
+.indicador-exemplo .icone {
+  width: 1.1em;
+  height: 1.1em;
+  margin: 0;
+}
+
+.legenda-exemplo .barra {
+  width: 96px;
+}
+
+.miniatura-selo--erro {
+  background: var(--erro);
+  color: var(--erro-texto);
+}
+
+.previa-exemplo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--toque);
+  cursor: pointer;
+}
+
+.previa-exemplo input {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 2px 0 0;
+  accent-color: var(--primaria);
+}
+
+/* "⋯" na linha do campo: abre "Sem acesso" / "≈ Estimado" embaixo. */
+.mais-opcoes {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--toque);
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+
+.mais-opcoes .icone {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.mais-opcoes:active,
+.mais-opcoes[aria-expanded='true'] {
+  background: var(--superficie-alta);
+  color: var(--texto);
 }
