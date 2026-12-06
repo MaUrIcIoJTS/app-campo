@@ -2406,19 +2406,17 @@ html:has(.foto-dialogo[open]) {
   pointer-events: none;
 }
 
-/* Amarelo com contorno preto: lê sobre aço, concreto e céu, ao sol. */
+/* Cor de cada cota no próprio SVG (uma por letra); contorno preto: lê ao sol. */
 .marca-contorno {
   stroke: #000;
   stroke-linecap: round;
 }
 
 .marca-linha {
-  stroke: #ffd600;
   stroke-linecap: round;
 }
 
 .marca-ponta {
-  fill: #ffd600;
   stroke: #000;
 }
 
@@ -2427,7 +2425,6 @@ html:has(.foto-dialogo[open]) {
 }
 
 .marca-texto {
-  fill: #ffd600;
   stroke: #000;
   paint-order: stroke;
   font-weight: 700;
@@ -2435,7 +2432,8 @@ html:has(.foto-dialogo[open]) {
 
 .foto-marcar .foto-marcar-instrucao,
 .foto-marcar .foto-marcar-erro,
-.foto-marcar .foto-marcar-medida {
+.foto-marcar .foto-marcar-medida,
+.foto-dialogo-acoes > .lista-cotas {
   flex: 1 0 100%;
   margin: 0;
 }
@@ -2447,6 +2445,95 @@ html:has(.foto-dialogo[open]) {
 .foto-marcar-medida {
   display: grid;
   gap: 4px;
+}
+
+.foto-marcar-linha {
+  display: flex;
+  gap: 8px;
+}
+
+.foto-marcar-linha .campo {
+  flex: 1;
+  min-width: 0;
+}
+
+.foto-marcar-linha .botao {
+  flex: none;
+  padding: 0 14px;
+}
+
+.foto-marcar-linha--rotulo {
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* P / M / G: três botões fixos (mais previsível de luva que um botão que alterna). */
+.tamanho-texto {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.foto-dialogo-topo .tamanho-texto .botao {
+  min-width: 48px;
+  padding: 0 4px;
+}
+
+.tamanho-texto .botao[aria-pressed='true'] {
+  border-color: var(--primaria);
+  background: var(--primaria);
+  color: var(--primaria-texto);
+}
+
+/* Lista das cotas: uma fileira que rola de lado, para não roubar altura da foto. */
+.lista-cotas {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lista-cotas > li {
+  flex: none;
+}
+
+.cota-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px 0 10px;
+  border: 2px solid var(--contorno);
+  border-radius: 24px;
+  background: var(--superficie-alta);
+  color: var(--texto);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.cota-chip[aria-pressed='true'] {
+  border-color: var(--primaria);
+  background: var(--primaria-container);
+  color: var(--primaria-container-texto);
+  box-shadow: inset 0 0 0 1px var(--primaria);
+}
+
+.cota-cor {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  border: 2px solid #000;
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.cota-chip .cota-cor {
+  margin-right: 0;
 }
 
 .miniatura-selo--cotas {

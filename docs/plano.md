@@ -630,6 +630,13 @@ Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testa
    pendência, `emOperacaoCritica` (via `registrarPendencia`) segura atualizar/importar/restaurar.
    "Desfazer" vira "Refazer X" até a próxima cota. O `.zip` leva também
    `<nome>_COTAS.jpg` com as cotas desenhadas (`exportar/fotoComCotas.ts`). Backup leva e valida.
+   **Ajustes (06/12/2026, branch `limpar-pcm-anterior`):** uma cor por letra (`corDaMarca`,
+   8 cores com contorno preto; a cor vem da letra, apagar a B não muda a C); texto menor, com
+   "Texto P/M/G" no topo durante a marcação (`Marca.tamanho`, campo opcional, vale para a foto
+   toda e para as próximas); lista de cotas em chips (cor, letra, medida) — tocar escolhe a cota
+   para corrigir a medida, "Apagar X" ao lado do campo (Refazer devolve); fora da marcação a
+   lista aparece e leva direto à cota. Textos desenhados depois de todas as linhas (tela e
+   `_COTAS.jpg`). E2E: "lista de cotas…" em `cotas.spec.ts`.
 6. **Exemplo e primeiros passos** (`dominio/exemplo.ts`, `exportar/exemplo.ts`): "Conhecer com um
    exemplo" (`#/importar/exemplo`) importa um PCM inventado com uma aba de plano; a tela vazia
    mostra os 3 passos (importar → medir → backup). Ao trocar o exemplo pelo PCM real, a prévia

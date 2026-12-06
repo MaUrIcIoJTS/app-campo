@@ -3,7 +3,15 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import type { Foto } from '../db/esquema.ts';
 import { fotosDosAlvos } from '../db/repositorio.ts';
 import { emOrdem } from '../dominio/fotos.ts';
-import { legendaDasMarcas, proximaLetra, type Marca } from '../dominio/marcas.ts';
+import {
+  corDaMarca,
+  legendaDasMarcas,
+  proximaLetra,
+  TAMANHOS,
+  tamanhoDaMarca,
+  type Marca,
+  type TamanhoDaMarca,
+} from '../dominio/marcas.ts';
 import { useDados } from './dados.tsx';
 import {
   apagar,
@@ -357,10 +365,17 @@ function FotoAmpliada({
   const [marcando, setMarcando] = useState(false);
   // Começa do que ainda está na fila (cota que não gravou), não da versão do banco.
   const [marcas, setMarcas] = useState<Marca[]>(() => marcasPedidas(foto.id) ?? foto.marcas ?? []);
-  const [desfeita, setDesfeita] = useState<Marca | null>(null);
+  // Cotas tiradas (Desfazer / Apagar X), com a posição: "Refazer" devolve a última, no lugar.
+  // Dura enquanto a foto estiver aberta (também depois do "Concluir").
+  const [apagadas, setApagadas] = useState<{ marca: Marca; indice: number }[]>([]);
+  const desfeita = apagadas.at(-1)?.marca ?? null;
   const [focoNaMedida, setFocoNaMedida] = useState(false);
   const [pendente, setPendente] = useState<{ x: number; y: number } | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
+  const [tamanho, setTamanho] = useState<TamanhoDaMarca>(() => tamanhoDaMarca(marcas.at(-1)));
+  // Hora em que uma cota foi escolhida na lista: "Apagar X" ignora toque logo depois
+  // (o segundo toque de quem achou que o primeiro não pegou).
+  const escolhidaEm = useRef(0);
   const aoFecharRef = useRef(onFechar);
   useEffect(() => {
     aoFecharRef.current = onFechar;
@@ -424,29 +439,53 @@ function FotoAmpliada({
       y1: pendente.y,
       x2: p.x,
       y2: p.y,
+      ...(tamanho !== 'm' && { tamanho }),
     };
     setPendente(null);
     setEditando(nova.letra);
-    setDesfeita(null);
+    // A letra nova pode ser a de uma cota apagada: essa não volta mais (letra repetida).
+    setApagadas((a) => a.filter((x) => x.marca.letra !== nova.letra));
     mudarMarcas([...marcas, nova]);
   }
 
-  /** Tira a última cota; "Refazer" devolve (com a medida) até a próxima cota nova. */
+  /** Tira a última cota; "Refazer" devolve (com a medida). */
   function desfazer() {
     if (pendente) return setPendente(null);
     const ultima = marcas.at(-1);
-    if (!ultima) return;
-    setDesfeita(ultima);
-    const lista = marcas.slice(0, -1);
-    setEditando(lista.at(-1)?.letra ?? null);
-    mudarMarcas(lista);
+    if (ultima) tirar(ultima);
+  }
+
+  function tirar(alvo: Marca) {
+    const indice = marcas.indexOf(alvo);
+    if (indice < 0) return;
+    setApagadas((a) => [...a, { marca: alvo, indice }]);
+    setEditando(null);
+    mudarMarcas(marcas.filter((m) => m !== alvo));
   }
 
   function refazer() {
-    if (!desfeita) return;
-    setEditando(desfeita.letra);
-    mudarMarcas([...marcas, desfeita]);
-    setDesfeita(null);
+    const volta = apagadas.at(-1);
+    if (!volta) return;
+    setApagadas(apagadas.slice(0, -1));
+    const lista = [...marcas];
+    lista.splice(Math.min(volta.indice, lista.length), 0, volta.marca);
+    setEditando(volta.marca.letra);
+    mudarMarcas(lista);
+  }
+
+  /** Vale para todas as cotas desta foto e para as próximas. */
+  function mudarTamanho(novo: TamanhoDaMarca) {
+    setTamanho(novo);
+    if (marcas.length)
+      mudarMarcas(
+        marcas.map(({ tamanho: _, ...m }) => (novo === 'm' ? m : { ...m, tamanho: novo })),
+      );
+  }
+
+  function escolherCota(letra: string) {
+    escolhidaEm.current = Date.now();
+    setPendente(null);
+    setEditando(letra);
   }
 
   const emEdicao = marcas.find((m) => m.letra === editando) ?? null;
@@ -459,6 +498,22 @@ function FotoAmpliada({
           {titulo}
           <span class="foto-dialogo-data">{dataHora(foto.criadaEm)}</span>
         </p>
+        {marcando && (
+          <div class="tamanho-texto" role="group" aria-label="Tamanho do texto">
+            {TAMANHOS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                class="botao botao--secundario"
+                aria-pressed={t === tamanho}
+                title={`Texto ${NOME_DO_TAMANHO[t]}`}
+                onClick={() => mudarTamanho(t)}
+              >
+                {t.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        )}
         {/* Apagar fica em cima, longe do "Fechar" e do "Ampliar" (embaixo). */}
         {!marcando && (
           <button
@@ -502,38 +557,61 @@ function FotoAmpliada({
               Cotas não salvas. Veja o espaço do celular; tento de novo a cada mudança.
             </p>
           )}
+          {marcas.length > 0 && !focoNaMedida && (
+            <ListaDeCotas
+              marcas={marcas}
+              selecionada={pendente ? null : (emEdicao?.letra ?? null)}
+              onEscolher={(letra) => escolherCota(letra)}
+            />
+          )}
           {emEdicao && !pendente && (
             <div class="foto-marcar-medida">
-              <label class="campo-med-rotulo" for="medida-da-cota">
-                Medida da cota {emEdicao.letra} <span class="unidade">(opcional)</span>
-              </label>
-              <input
-                id="medida-da-cota"
-                class="campo"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                enterKeyHint="done"
-                placeholder="Ex.: 1510"
-                value={emEdicao.texto ?? ''}
-                onInput={(e) => {
-                  const texto = e.currentTarget.value;
-                  mudarMarcas(
-                    marcas.map((m) =>
-                      m.letra === emEdicao.letra
-                        ? { ...m, ...(texto ? { texto } : { texto: undefined }) }
-                        : m,
-                    ),
-                    { depois: true },
-                  );
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                onFocus={() => setFocoNaMedida(true)}
-                onBlur={() => {
-                  setFocoNaMedida(false);
-                  void descarregarMarcas();
-                }}
-              />
+              {/* "Apagar X" na linha do rótulo, longe do "Concluir" e de onde estava o chip. */}
+              <div class="foto-marcar-linha foto-marcar-linha--rotulo">
+                <label class="campo-med-rotulo" for="medida-da-cota">
+                  <span class="cota-cor" style={{ background: corDaMarca(emEdicao.letra) }} />
+                  Medida da cota {emEdicao.letra} <span class="unidade">(opcional)</span>
+                </label>
+                <button
+                  type="button"
+                  class="botao botao--secundario botao--perigo-contorno"
+                  onClick={() => {
+                    if (Date.now() - escolhidaEm.current < 700) return;
+                    tirar(emEdicao);
+                  }}
+                >
+                  Apagar {emEdicao.letra}
+                </button>
+              </div>
+              <div class="foto-marcar-linha">
+                <input
+                  id="medida-da-cota"
+                  class="campo"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  placeholder="Ex.: 1510"
+                  value={emEdicao.texto ?? ''}
+                  onInput={(e) => {
+                    const texto = e.currentTarget.value;
+                    mudarMarcas(
+                      marcas.map((m) =>
+                        m.letra === emEdicao.letra
+                          ? { ...m, ...(texto ? { texto } : { texto: undefined }) }
+                          : m,
+                      ),
+                      { depois: true },
+                    );
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  onFocus={() => setFocoNaMedida(true)}
+                  onBlur={() => {
+                    setFocoNaMedida(false);
+                    void descarregarMarcas();
+                  }}
+                />
+              </div>
             </div>
           )}
           {desfeita && !pendente ? (
@@ -547,7 +625,7 @@ function FotoAmpliada({
               disabled={!pendente && marcas.length === 0}
               onClick={desfazer}
             >
-              Desfazer
+              {pendente || !marcas.length ? 'Desfazer' : `Desfazer ${marcas.at(-1)!.letra}`}
             </button>
           )}
           {!focoNaMedida && (
@@ -565,7 +643,6 @@ function FotoAmpliada({
             onClick={() => {
               setPendente(null);
               setEditando(null);
-              setDesfeita(null);
               setMarcando(false);
               void descarregarMarcas();
             }}
@@ -603,6 +680,16 @@ function FotoAmpliada({
         </div>
       ) : (
         <div class="foto-dialogo-acoes">
+          {marcas.length > 0 && (
+            <ListaDeCotas
+              marcas={marcas}
+              selecionada={null}
+              onEscolher={(letra) => {
+                setMarcando(true);
+                escolherCota(letra);
+              }}
+            />
+          )}
           <button
             type="button"
             class="botao botao--secundario"
@@ -627,6 +714,54 @@ function FotoAmpliada({
         </div>
       )}
     </dialog>
+  );
+}
+
+const NOME_DO_TAMANHO: Record<TamanhoDaMarca, string> = { p: 'pequeno', m: 'médio', g: 'grande' };
+
+/**
+ * As cotas da foto numa fileira (rola de lado): cor, letra e medida. Tocar escolhe a cota para
+ * digitar ou corrigir a medida (fora do modo de marcar, entra nele já com ela escolhida).
+ */
+function ListaDeCotas({
+  marcas,
+  selecionada,
+  onEscolher,
+}: {
+  marcas: readonly Marca[];
+  selecionada: string | null;
+  onEscolher: (letra: string) => void;
+}) {
+  const listaRef = useRef<HTMLUListElement>(null);
+  // A cota escolhida (ou a recém-criada) sempre à vista na fileira.
+  useEffect(() => {
+    listaRef.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [selecionada, marcas.length]);
+  return (
+    <ul ref={listaRef} class="lista-cotas" aria-label="Cotas da foto">
+      {marcas.map((m) => (
+        <li key={m.letra}>
+          <button
+            type="button"
+            class="cota-chip"
+            aria-pressed={m.letra === selecionada}
+            onClick={() => onEscolher(m.letra)}
+          >
+            <span class="cota-cor" style={{ background: corDaMarca(m.letra) }} />
+            <strong>{m.letra}</strong>
+            {m.texto?.trim() ? (
+              <span>{m.texto.trim()}</span>
+            ) : (
+              <span class="suave" aria-label="sem medida">
+                —
+              </span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

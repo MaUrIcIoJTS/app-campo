@@ -2,7 +2,10 @@
  * Desenho de uma cota (`marcas.ts`) em pixels: o mesmo para o SVG da tela e para a cópia
  * `_COTAS.jpg` do .zip. Separado de `marcas.ts` para ir só nos chunks que desenham.
  */
-import type { Marca } from './marcas.ts';
+import { corDaMarca, tamanhoDaMarca, type Marca, type TamanhoDaMarca } from './marcas.ts';
+
+/** Altura da letra em fração do maior lado da foto: P, M e G. */
+const FONTE: Record<TamanhoDaMarca, number> = { p: 1 / 30, m: 1 / 20, g: 1 / 13 };
 
 export interface Geometria {
   /** Pontas em pixels da imagem. */
@@ -15,14 +18,22 @@ export interface Geometria {
   ponta: number;
   fonte: number;
   rotulo: string;
+  /** Cor da linha, das pontas e do texto (o contorno é sempre preto). */
+  cor: string;
 }
 
 /** Desenho de uma cota numa imagem de `largura` × `altura` px (o SVG da tela e o JPEG). */
-export function geometria(m: Marca, largura: number, altura: number): Geometria {
+export function geometria(
+  m: Marca,
+  largura: number,
+  altura: number,
+  /** Menor letra em px da imagem (na tela: ~12 px de tela, seja qual for a escala). */
+  fonteMinima = 12,
+): Geometria {
   const base = Math.max(largura, altura);
   const a = { x: m.x1 * largura, y: m.y1 * altura };
   const b = { x: m.x2 * largura, y: m.y2 * altura };
-  const fonte = Math.round(base / 16);
+  const fonte = Math.max(fonteMinima, Math.round(base * FONTE[tamanhoDaMarca(m)]));
   // Desloca a etiqueta na perpendicular da linha, para não cobrir o que foi medido.
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -44,5 +55,6 @@ export function geometria(m: Marca, largura: number, altura: number): Geometria 
     ponta: Math.max(3, Math.round(base / 90)),
     fonte,
     rotulo,
+    cor: corDaMarca(m.letra),
   };
 }
