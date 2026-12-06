@@ -190,12 +190,11 @@ export function TelaRestaurar() {
         {copias.length > 0 && !ocupado && estado.etapa !== 'lendo' && estado.etapa !== 'previa' && (
           <section class="cartao">
             <h2 class="secao-titulo">
-              {copias.length === 1
-                ? 'Cópia de antes da restauração'
-                : 'Cópias de antes das restaurações'}
+              {copias.length === 1 ? 'Cópia automática' : 'Cópias automáticas'}
             </h2>
             <p class="suave">
-              O que estava neste celular antes de restaurar. O app guarda as 2 últimas.
+              O que estava neste celular antes de restaurar um backup ou de trocar o PCM do zero. O
+              app guarda as 2 últimas.
             </p>
             {copias.map((c) => (
               <CopiaGuardada
@@ -233,6 +232,7 @@ function CopiaGuardada({
   return (
     <div class="copia">
       <CabecalhoArquivo titulo={`Cópia de ${dataCurta(copia.criadaEm)}`} arquivo={arquivo} />
+      <p class="suave">{copia.motivo ?? 'Antes de restaurar um backup'}</p>
       <button
         type="button"
         class="botao botao--secundario botao--grande botao--largo"

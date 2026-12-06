@@ -13,6 +13,8 @@ export const nomeDaPlanilha = (d: Date) => `pcm-atualizado-${carimboDeArquivo(d)
 export const nomeDoBackup = (d: Date) => `levantamento-backup-${carimboDeArquivo(d)}.json`;
 export const nomeDaCopiaAutomatica = (d: Date) =>
   `levantamento-backup-antes-de-restaurar-${carimboDeArquivo(d)}.json`;
+export const nomeDaCopiaAntesDeTrocar = (d: Date) =>
+  `levantamento-backup-antes-de-trocar-o-pcm-${carimboDeArquivo(d)}.json`;
 export const nomeDoZip = (d: Date) => `fotos-${carimboDeArquivo(d)}.zip`;
 
 export const MIME = {

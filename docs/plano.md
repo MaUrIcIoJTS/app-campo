@@ -667,6 +667,27 @@ Testes novos: `tests/unit/{estado,plano,marcas,glossario}.test.ts`, casos em `ba
    "1 cota" na miniatura. Exportar fotos (.zip): a original e a `_COTAS.jpg`.
 5. Celular sem PCM (ou outro perfil): "Conhecer com um exemplo" → XB-DT-01 → TRECHO 1.
 
+## Trocar o PCM do zero (06/12/2026, branch `limpar-pcm-anterior`)
+
+Pedido do usuário: ao trocar o PCM, poder limpar os equipamentos e as medidas do anterior em vez
+de levá-los para o novo ("Fora do PCM atual").
+
+- Prévia da importação, sempre que o aparelho tem dados: caixa **"Começar do zero: apagar as
+  medidas, fotos e observações do PCM anterior"**, desmarcada (no exemplo: "Apagar o que medi e
+  fotografei no exemplo"). Marcada, mostra quanto a cópia ocupa e, se já há
+  `COPIAS_MANTIDAS` (2) cópias, qual vai sair (com link para baixá-la em "Restaurar backup").
+  O botão vira "Trocar do zero" e pede 2ª confirmação ("Não, manter as medidas" no lugar dele).
+- Gravação: `exportar/trocarDoZero.ts`, pelo caminho da restauração — nada gravando, cópia
+  automática COMPLETA (backup .json com fotos, motivo "Antes de trocar o PCM do zero — <arquivo>"),
+  cópia + PCM novo numa transação só, conferindo a impressão digital. `gravarImportacao` recusa
+  prévia com `descartarDados` (antes apagava as fotos sem cópia).
+- Durante a troca o app fica na tela de importar (`exportar/trocando.ts`, como a restauração), sem
+  "voltar"; cotas/fotos na fila (`outraOperacaoCritica`) cancelam a troca. Mensagens próprias
+  (`MENSAGEM_TROCA`).
+- "Restaurar backup" chama as cópias de "Cópia automática" e mostra de onde cada uma veio.
+- Revisado pelo `revisor-de-campo` (06/12); pontos aplicados. Testes: `banco.test.ts` ("trocar o
+  PCM do zero"), `plano.spec.ts`.
+
 ## Modelos 3D no AutoCAD (proposta, 27/10)
 
 Projeto separado, no notebook do AutoCAD: prompt da sessão em `docs/modelos-3d/sessao.md` e

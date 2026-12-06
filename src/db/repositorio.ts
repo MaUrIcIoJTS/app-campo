@@ -21,7 +21,7 @@ import {
 const CHAVE_IMPORTACAO_ATUAL = 'importacaoAtual';
 const CHAVE_ULTIMO_BACKUP = 'ultimoBackup';
 const PREFIXO_COPIA = 'copiaAntesDeRestaurar:';
-const COPIAS_MANTIDAS = 2;
+export const COPIAS_MANTIDAS = 2;
 
 export type ImportacaoResumo = Omit<Importacao, 'arquivo'>;
 
@@ -64,8 +64,8 @@ export interface PreviaImportacao {
   /** Ids com dado do usuário quando a prévia foi feita — conferidos de novo ao gravar. */
   idsComDados: string[];
   /**
-   * Trocando o PCM de EXEMPLO pelo real, com a confirmação do técnico: o que foi medido e
-   * fotografado no exemplo é apagado (não vira "Fora do PCM atual" no PCM do cliente).
+   * "Começar do zero", marcado pelo técnico: o plano é do PCM novo sozinho (nada é levado do
+   * anterior). Gravado por `trocarPcmDoZero`, que guarda antes uma cópia completa com fotos.
    */
   descartarDados?: boolean;
 }
@@ -192,12 +192,8 @@ export async function gravarImportacao(
     const retratos = (await meta.getAllKeys()).filter((k) => k.startsWith('retrato:')).sort();
     for (const k of retratos.slice(0, -RETRATOS_MANTIDOS)) await meta.delete(k);
 
-    // Exemplo → PCM real, com confirmação: as medidas do exemplo ficam só no retrato acima.
-    if (previa.descartarDados) {
-      await medicoes.clear();
-      await notas.clear();
-      await fotos.clear();
-    }
+    // "Começar do zero" não passa por aqui: vai por `trocarPcmDoZero` (cópia com as fotos).
+    if (previa.descartarDados) throw new Error('Use trocarPcmDoZero para começar do zero.');
 
     // 1) Lê tudo que vai mudar de id ANTES de escrever (os remapeamentos podem se encadear).
     const origem = await Promise.all(
@@ -513,6 +509,8 @@ export interface CopiaAntesDeRestaurar {
   nome: string;
   criadaEm: string;
   arquivo: Blob;
+  /** De onde veio, para o técnico escolher ("Antes de trocar o PCM do zero — pcm.xls…"). */
+  motivo?: string;
 }
 
 interface OpcoesRestauracao {
@@ -590,7 +588,8 @@ export async function lerCopias(): Promise<(CopiaAntesDeRestaurar & { chave: str
     return r &&
       v?.arquivo instanceof Blob &&
       typeof v.nome === 'string' &&
-      typeof v.criadaEm === 'string'
+      typeof v.criadaEm === 'string' &&
+      (v.motivo === undefined || typeof v.motivo === 'string')
       ? [{ ...(v as CopiaAntesDeRestaurar), chave: r.chave }]
       : [];
   });
