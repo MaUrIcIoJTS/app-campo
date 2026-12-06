@@ -613,9 +613,10 @@ Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testa
    com linha do PCM de mesmo nome. Exporta na aba "Fora do PCM". Sem versão nova do banco.
 3. **"Sem acesso" e "≈ Estimado" em todo campo** (antes só no croqui), atrás do "⋯" na linha do
    campo (aberto ou já marcado; nada muda de lugar sem pedir). Mesmo texto gravado ("sem acesso",
-   "≈ 658"); o estimado dá "Δ ≈ …"; "≈" só em campo numérico; o "próximo" do teclado pula campo
+   "≈ 658"); o estimado dá "Δ ≈ …" na tela e na planilha; "≈" só em campo numérico; o "próximo" do teclado pula campo
    travado.
-4. **Aba "PLANO DE CAMPOS"** (`dominio/pcm/plano.ts`): A1 = "PLANO DE CAMPOS"; cabeçalho
+4. **Aba "PLANO DE CAMPOS"** (`dominio/pcm/plano.ts`): "PLANO DE CAMPOS" numa das 5 primeiras
+   linhas (ou só o cabeçalho com EQUIPAMENTO, CAMPO e TIPO); aba do PCM nunca conta; cabeçalho
    EQUIPAMENTO | ITEM | CAMPO | TIPO | UNIDADE | MÍN | MÁX | OPÇÕES | DICA; EQUIPAMENTO = coluna A
    do PCM, ITEM = coluna B. Dá campos tipados ao item (`ItemPcm.campos`, só dados). **Use sempre
    `templateDoItem(item)`**, nunca `TEMPLATES[item.tipo]`, para ler os campos de um item. Fora da
@@ -632,7 +633,7 @@ Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testa
 6. **Exemplo e primeiros passos** (`dominio/exemplo.ts`, `exportar/exemplo.ts`): "Conhecer com um
    exemplo" (`#/importar/exemplo`) importa um PCM inventado com uma aba de plano; a tela vazia
    mostra os 3 passos (importar → medir → backup). Ao trocar o exemplo pelo PCM real, a prévia
-   oferece (marcado) "Apagar o que medi e fotografei no exemplo" (`descartarDados`; o retrato
+   oferece (desmarcado; as fotos não voltam) "Apagar o que medi e fotografei no exemplo" (`descartarDados`; o retrato
    das medições fica em `meta`).
 7. **"?" do glossário** (`dominio/glossario.ts`, `ui/Ajuda.tsx`) ao lado do rótulo/nome que usa um
    termo (LD/LE, fresado, lonas, bucha…). A explicação só entra na página quando abre.

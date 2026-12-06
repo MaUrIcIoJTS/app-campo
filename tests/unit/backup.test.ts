@@ -248,6 +248,8 @@ describe('backup → outro aparelho → restaurar', () => {
       const lido = await lerBackup(await backupDe(original), { tamanhoFatia });
       await comparar(original, lido.tudo);
     },
+    // Fatia de 1 byte = milhões de leituras: sob carga (CI, máquina ocupada) passa dos 5 s.
+    30_000,
   );
 
   it('backup sem nenhuma foto nem medição (aparelho só com o PCM)', async () => {

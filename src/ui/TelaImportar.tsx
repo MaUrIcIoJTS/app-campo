@@ -118,14 +118,15 @@ export function TelaImportar({
 
     const id = `imp-${Date.now()}`;
     try {
-      // Trocando o PCM de exemplo pelo real: por padrão, o que foi medido no exemplo sai.
+      // Trocando o PCM de exemplo pelo real: a prévia oferece apagar o que foi medido no
+      // exemplo, mas desmarcado — apagar foto não tem volta, só com o técnico marcando.
       const doExemplo =
         dados?.importacao?.nomeArquivo === NOME_DO_EXEMPLO && arquivo.name !== NOME_DO_EXEMPLO;
       setEstado({
         etapa: 'previa',
         arquivo,
         pcm,
-        previa: await previaImportacao(pcm, id, { descartarDados: doExemplo }),
+        previa: await previaImportacao(pcm, id),
         id,
         doExemplo,
       });
@@ -352,6 +353,9 @@ function Previa({
             <strong>Apagar o que medi e fotografei no exemplo</strong> (
             {plural(existentes.medicoes, 'item medido', 'itens medidos')},{' '}
             {plural(existentes.fotos, 'foto', 'fotos')}). Desmarcado, fica como “Fora do PCM atual”.
+            {previa.descartarDados && existentes.fotos > 0 && (
+              <strong> As fotos do exemplo são apagadas sem volta.</strong>
+            )}
           </span>
         </label>
       )}

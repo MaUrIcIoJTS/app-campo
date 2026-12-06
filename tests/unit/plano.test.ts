@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { bytesDoExemplo } from '../../src/exportar/exemplo.ts';
 import { lerPcm, type Linha } from '../../src/dominio/pcm/parser.ts';
-import { idDoCampo, lerPlano } from '../../src/dominio/pcm/plano.ts';
+import { ehAbaDoPlano, idDoCampo, lerPlano } from '../../src/dominio/pcm/plano.ts';
 import { avisosDoItem } from '../../src/dominio/medicao.ts';
 import { progressoItem } from '../../src/dominio/progresso.ts';
 import { NOME_DO_PLANO, templateDoItem } from '../../src/dominio/templates/registro.ts';
@@ -138,5 +138,39 @@ describe('lerPlano', () => {
     expect(pcm.avisos).toEqual([
       'Plano: item "ITEM" de "EQ QUE NAO EXISTE" não está no PCM — campos ignorados.',
     ]);
+  });
+});
+
+describe('ehAbaDoPlano', () => {
+  const cab = ['EQUIPAMENTO', 'ITEM', 'CAMPO', 'TIPO', 'UNIDADE'];
+
+  it('acha a marca fora da A1: título em outra coluna ou depois de linhas em branco', () => {
+    expect(ehAbaDoPlano([['PLANO DE CAMPOS - COIFA'], cab])).toBe(true);
+    expect(ehAbaDoPlano([[], [], ['', 'Plano de campos (coifa)'], cab])).toBe(true);
+    expect(ehAbaDoPlano([['LEVANTAMENTO DA COIFA'], ['PLANO DE CAMPOS'], cab])).toBe(true);
+  });
+
+  it('sem a marca, o cabeçalho EQUIPAMENTO | … | CAMPO | TIPO basta', () => {
+    expect(ehAbaDoPlano([['Campos para o levantamento'], [], cab])).toBe(true);
+  });
+
+  it('aba do PCM nunca é plano, nem com "PLANO DE CAMPOS" no título', () => {
+    const pcm = [
+      ['', 'PLANO DE CAMPOS E MANUTENÇÃO'],
+      [],
+      ['EQUIPAMENTOS PARA INSPEÇÃO'],
+      ['EQUIPAMENTO', 'ITEM', 'ESPECIFICAÇÃO', 'QUANTIDADE'],
+    ];
+    expect(ehAbaDoPlano(pcm)).toBe(false);
+    expect(ehAbaDoPlano([['EQUIPAMENTO', 'ITEM', 'ESPECIFICAÇÃO', 'QUANTIDADE']])).toBe(false);
+  });
+
+  it('plano com a marca em A2 é lido e aplicado na importação', () => {
+    const wb = XLSX.read(bytesDoExemplo());
+    const linhas = XLSX.utils.sheet_to_json<string[]>(wb.Sheets.PLANO!, { header: 1, defval: '' });
+    wb.Sheets.PLANO = XLSX.utils.aoa_to_sheet([['LEVANTAMENTO DA COIFA'], ...linhas]);
+    const pcm = lerPcm(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as Uint8Array);
+    expect(pcm.abas.map((a) => a.nome)).toEqual(['AREA 1', 'COIFA E DUTO']);
+    expect(itemDe(pcm, 'TRECHO 1').campos).toHaveLength(3);
   });
 });

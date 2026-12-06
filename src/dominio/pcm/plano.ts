@@ -4,7 +4,7 @@
  * um item que o app não reconhece tem um campo de texto só ("Medido / anotado").
  *
  * Layout (qualquer nome de aba):
- * - A1 começa com "PLANO DE CAMPOS";
+ * - "PLANO DE CAMPOS" numa das 5 primeiras linhas (em geral A1), ou o cabeçalho já basta;
  * - a linha com "EQUIPAMENTO" na coluna A é o cabeçalho: EQUIPAMENTO | ITEM | CAMPO | TIPO |
  *   UNIDADE | MÍN | MÁX | OPÇÕES | DICA (a ordem das colunas vem do cabeçalho);
  * - uma linha por campo. EQUIPAMENTO = coluna A da aba do PCM (com a TAG, se tiver), ITEM =
@@ -19,9 +19,6 @@ import type { Linha } from './parser.ts';
 
 export const MARCA_PLANO = 'PLANO DE CAMPOS';
 
-export const ehAbaDoPlano = (linhas: readonly Linha[]) =>
-  normalizar(linhas[0]?.[0]).startsWith(MARCA_PLANO);
-
 const COLUNAS = {
   equipamento: /^EQUIPAMENTO/,
   item: /^ITEM/,
@@ -33,6 +30,23 @@ const COLUNAS = {
   opcoes: /^OPC/,
   dica: /^(DICA|AJUDA)/,
 } as const;
+
+/**
+ * A aba é o plano de campos? Pela marca "PLANO DE CAMPOS" em qualquer célula das primeiras
+ * linhas (título mesclado, linha em branco antes, outra coluna) ou pelo cabeçalho com
+ * EQUIPAMENTO, CAMPO e TIPO. Nunca uma aba do PCM (que tem "EQUIPAMENTOS PARA INSPEÇÃO").
+ */
+export function ehAbaDoPlano(linhas: readonly Linha[]): boolean {
+  if (linhas.some((l) => normalizar(l?.[0]).startsWith('EQUIPAMENTOS PARA INSPECAO'))) return false;
+  const topo = linhas.slice(0, 10).map((l) => (l ?? []).map((c) => normalizar(c)));
+  if (topo.slice(0, 5).some((l) => l.some((c) => c.includes(MARCA_PLANO)))) return true;
+  return topo.some(
+    (l) =>
+      COLUNAS.equipamento.test(l[0] ?? '') &&
+      l.some((c) => COLUNAS.campo.test(c)) &&
+      l.some((c) => COLUNAS.tipo.test(c)),
+  );
+}
 
 type Coluna = keyof typeof COLUNAS;
 

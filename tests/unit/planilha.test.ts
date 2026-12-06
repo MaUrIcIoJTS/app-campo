@@ -7,6 +7,7 @@ import { gerarPlanilha, type DadosDaPlanilha } from '../../src/exportar/planilha
 import { lerPcm } from '../../src/dominio/pcm/parser.ts';
 import { registrosDoPcm } from '../../src/dominio/reimportacao.ts';
 import { novoItemManual } from '../../src/dominio/itemManual.ts';
+import { textoMedido } from '../../src/exportar/textos.ts';
 
 const FIXTURES = ['tests/fixtures/pcm-ficticio.xls', 'tests/fixtures/pcm-ficticio.xlsx'];
 
@@ -321,6 +322,19 @@ describe('rede de segurança', () => {
     const a1 = aba(wb, 'AREA 1');
     expect(a1.doApp(tapete.linha! + 1)).toEqual(['', '', '', '']);
     expect(r.itensForaDoPcm).toBe(2);
+  });
+
+  it('Δ de medida estimada sai com "≈" na coluna Medido (não parece exata)', () => {
+    const { tapete } = cenario(FIXTURES[0]!);
+    const m = (largura: string) => ({
+      itemId: tapete.id,
+      valores: { largura },
+      conferencia: {},
+      observacao: '',
+      atualizadaEm: '2026-10-26T13:40:00.000Z',
+    });
+    expect(textoMedido(tapete, m('≈ 600'))).toMatch(/Largura: ≈ 600 mm \(Δ ≈ [−-]\d+(,\d+)?\)/);
+    expect(textoMedido(tapete, m('600'))).toMatch(/Largura: 600 mm \(Δ [−-]\d+(,\d+)?\)/);
   });
 
   it('item criado em campo vai para "Fora do PCM" com a medida; reimportar o .xlsx não o cria', () => {

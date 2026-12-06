@@ -36,7 +36,8 @@ function valorDoCampo(c: CampoTemplate, item: ItemPcm, m: Medicao): string | nul
     let t = valor;
     if (c.tipo === 'numero' && c.unidade) t += ` ${c.unidade}`;
     const delta = deltaDoCampo(c, item, valor);
-    if (delta !== null) t += ` (Δ ${formatarDelta(delta)})`;
+    // Medida estimada: o Δ também é ("Δ ≈ −2,4"), como na tela — senão parece exato.
+    if (delta !== null) t += ` (Δ ${ehEstimado(valor) ? '≈ ' : ''}${formatarDelta(delta)})`;
     return t;
   }
   return marca === 'confere' ? 'conforme PCM' : null;
