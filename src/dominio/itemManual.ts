@@ -38,9 +38,16 @@ export function novoItemManual(
   };
 }
 
-/** Sufixo único do id (hora + acaso): dois itens criados no mesmo segundo não colidem. */
-export const sufixoNovo = () =>
-  `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+/**
+ * Sufixo único do id: um id repetido sobrescreveria outro item no `put`. UUID onde existe
+ * (Chrome em contexto seguro, Node); senão hora + 12 caracteres de acaso.
+ */
+export function sufixoNovo(): string {
+  const c = globalThis.crypto;
+  if (typeof c?.randomUUID === 'function') return c.randomUUID();
+  const acaso = Array.from({ length: 12 }, () => Math.floor(Math.random() * 36).toString(36));
+  return `${Date.now().toString(36)}${acaso.join('')}`;
+}
 
 /** Ordem logo depois do último item do equipamento (a ficha mostra na ordem). */
 export const ordemDoNovo = (itens: readonly { ordem: number; orfao?: boolean }[]) =>

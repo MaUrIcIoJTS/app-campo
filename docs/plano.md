@@ -643,8 +643,11 @@ Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testa
 Filtros da lista ficam no `sessionStorage` (sobrevivem ao recarregar depois da câmera). Item
 criado em campo não apaga com foto ainda gravando. Valor de campo que o plano não tem mais
 aparece no cartão ("Medidas de campos que o plano não tem mais"). Revisão do
-`revisor-de-campo` (05/12) aplicada; ficou de fora: rascunho do "Adicionar item" em
-`sessionStorage` (pouco texto).
+`revisor-de-campo` (05/12) aplicada. Revisão do PR #1 (06/12) aplicada: Δ ≈ na planilha, plano
+fora da A1, exemplo não apaga sem marcar, timeout do teste de fatias, ids de campo repetidos
+recusados no backup, sufixo UUID no item em campo, aviso de item em duas abas de plano. Ficou
+de fora: rascunho do "Adicionar item" em `sessionStorage` e "Refazer" da cota depois de fechar
+a foto (o desfazer já está gravado; nada se perde).
 
 Pacote principal: 56 kB gzip (limite 60). Vão em chunks à parte, no precache: Ajuda,
 Restaurar, definições do glossário, formulário "Adicionar item", desenho das cotas, cópia

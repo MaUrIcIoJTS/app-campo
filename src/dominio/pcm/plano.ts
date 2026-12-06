@@ -154,6 +154,26 @@ export function lerPlano(nomeAba: string, linhas: readonly Linha[]): CamposDoPla
 }
 
 /**
+ * Mais de uma aba de plano: junta. O mesmo item em duas abas fica com os campos da última
+ * (como antes), mas com aviso na prévia — nada some em silêncio.
+ */
+export function juntarPlanos(
+  primeiro: CamposDoPlano,
+  segundo: CamposDoPlano,
+  nomeDoSegundo: string,
+): CamposDoPlano {
+  const avisos = [...primeiro.avisos, ...segundo.avisos];
+  for (const chave of segundo.porItem.keys())
+    if (primeiro.porItem.has(chave)) {
+      const [equipamento, item] = chave.split('|');
+      avisos.push(
+        `${nomeDoSegundo}: item "${item}" de "${equipamento}" já estava em outra aba de plano — valem os campos desta.`,
+      );
+    }
+  return { porItem: new Map([...primeiro.porItem, ...segundo.porItem]), avisos };
+}
+
+/**
  * Põe os campos do plano nos itens do PCM (casando EQUIPAMENTO com a coluna A e ITEM com a
  * coluna B). Linhas do plano que não acham item viram aviso na importação.
  */

@@ -19,7 +19,7 @@ import {
   salvarNota,
 } from '../../src/db/repositorio.ts';
 import { lerPcm, parseAba, type Linha } from '../../src/dominio/pcm/parser.ts';
-import { novoItemManual, ordemDoNovo } from '../../src/dominio/itemManual.ts';
+import { novoItemManual, ordemDoNovo, sufixoNovo } from '../../src/dominio/itemManual.ts';
 import { bytesDoExemplo } from '../../src/exportar/exemplo.ts';
 import type { Pcm } from '../../src/dominio/tipos.ts';
 
@@ -514,5 +514,13 @@ describe('trocar o PCM de exemplo pelo real', () => {
     expect(depois.equipamentos.some((e) => e.orfao)).toBe(false);
     const retrato = await (await banco()).get('meta', 'retrato:imp-real');
     expect((retrato?.valor as { medicoes: unknown[] }).medicoes).toHaveLength(1);
+  });
+});
+
+describe('sufixo do item criado em campo', () => {
+  it('não repete em 10 mil itens e cabe num id', () => {
+    const ids = new Set(Array.from({ length: 10_000 }, () => sufixoNovo()));
+    expect(ids.size).toBe(10_000);
+    for (const s of [...ids].slice(0, 5)) expect(s).toMatch(/^[0-9a-z-]{16,40}$/);
   });
 });

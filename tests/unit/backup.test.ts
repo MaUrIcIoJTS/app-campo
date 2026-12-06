@@ -344,6 +344,10 @@ describe('backup inválido', () => {
     expect(await erro(texto.replace('"tipo":"opcoes"', '"tipo":"cor"'))).toMatch(
       /estragado \(item/,
     );
+    // Dois campos do plano com o mesmo id (backup editado à mão): colidiriam em `valores`.
+    expect(await erro(texto.replace('"id":"direcao"', '"id":"comprimento"'))).toMatch(
+      /estragado \(item/,
+    );
   });
 });
 

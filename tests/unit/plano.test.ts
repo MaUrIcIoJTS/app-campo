@@ -174,3 +174,24 @@ describe('ehAbaDoPlano', () => {
     expect(itemDe(pcm, 'TRECHO 1').campos).toHaveLength(3);
   });
 });
+
+describe('duas abas de plano', () => {
+  it('o mesmo item nas duas: valem os campos da última, com aviso na prévia', () => {
+    const wb = XLSX.read(bytesDoExemplo());
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ['PLANO DE CAMPOS (REVISÃO)'],
+        ['EQUIPAMENTO', 'ITEM', 'CAMPO', 'TIPO', 'UNIDADE'],
+        ['DUTO ATÉ O FILTRO (NOVO) XB-DT-01', 'TRECHO 1', 'Comprimento real', 'número', 'mm'],
+      ]),
+      'PLANO 2',
+    );
+    const pcm = lerPcm(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as Uint8Array);
+    expect(itemDe(pcm, 'TRECHO 1').campos?.map((c) => c.rotulo)).toEqual(['Comprimento real']);
+    expect(itemDe(pcm, 'TRECHO 2').campos).toHaveLength(3); // só na primeira: fica
+    expect(pcm.avisos).toEqual([
+      'PLANO 2: item "TRECHO 1" de "DUTO ATE O FILTRO (NOVO) XB-DT-01" já estava em outra aba de plano — valem os campos desta.',
+    ]);
+  });
+});

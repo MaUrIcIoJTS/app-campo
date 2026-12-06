@@ -309,7 +309,9 @@ function camposDoPlanoValidos(campos: unknown): boolean {
         (c.max === undefined || ehNumero(c.max)) &&
         (c.dica === undefined || ehTexto(c.dica)) &&
         (c.opcoes === undefined || (Array.isArray(c.opcoes) && c.opcoes.every(ehTexto))),
-    )
+    ) &&
+    // Dois campos com o mesmo id gravariam na mesma chave de `valores` (lerPlano também recusa).
+    new Set(campos.map((c: { id: string }) => c.id)).size === campos.length
   );
 }
 

@@ -16,7 +16,7 @@ import { deduzirCroqui } from '../croqui.ts';
 import { detectarTipo } from '../templates/detectar.ts';
 import { extrairTag } from './tag.ts';
 import { MARCA_ABA_DO_APP } from './exportado.ts';
-import { aplicarPlano, ehAbaDoPlano, lerPlano, type CamposDoPlano } from './plano.ts';
+import { aplicarPlano, ehAbaDoPlano, juntarPlanos, lerPlano, type CamposDoPlano } from './plano.ts';
 
 export type Linha = readonly unknown[];
 
@@ -36,12 +36,7 @@ export function lerPcm(dados: ArrayBuffer | Uint8Array): Pcm {
     if (abaDoApp(linhas)) return [];
     if (ehAbaDoPlano(linhas)) {
       const lido = lerPlano(nome, linhas);
-      plano = plano
-        ? {
-            porItem: new Map([...plano.porItem, ...lido.porItem]),
-            avisos: [...plano.avisos, ...lido.avisos],
-          }
-        : lido;
+      plano = plano ? juntarPlanos(plano, lido, nome) : lido;
       return [];
     }
     return [parseAba(nome, linhas)];
