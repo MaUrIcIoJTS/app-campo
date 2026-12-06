@@ -637,6 +637,16 @@ Pedido do usuário: facilitar o uso e o entendimento do app. Tudo offline, testa
    para corrigir a medida, "Apagar X" ao lado do campo (Refazer devolve); fora da marcação a
    lista aparece e leva direto à cota. Textos desenhados depois de todas as linhas (tela e
    `_COTAS.jpg`). E2E: "lista de cotas…" em `cotas.spec.ts`.
+   **Desenhos (06/12/2026, branch `desenhos-na-foto`):** ferramentas Cota / Seta / Círculo /
+   Traço. Moram em `Foto.marcas` com `tipo` (sem versão nova do banco; mesma fila, Desfazer e
+   backup), "letra" `#1`, `#2`… Seta = 2 toques (onde aponta, de onde sai) + texto; círculo =
+   centro e borda + "Sem / 2× / 3×" (detalhe ampliado num canto, "Canto ↗" troca); traço livre =
+   arraste de UM dedo (roçada < 3% ignorada; ampliada, "Mover" deixa rolar). P/M/G por marca
+   (texto e espessura). Geometria comum em `primitivas()` (`geometriaDaMarca.ts`): o SVG e o
+   canvas do `_COTAS.jpg` desenham a mesma lista. O diálogo da foto virou chunk sob demanda
+   (`ui/FotoAmpliada.tsx`). Atenção: um app de versão anterior aceita o backup, mas desenha
+   seta/círculo/traço como cotas retas "#1"… — atualize todos os celulares antes de trocar
+   backup entre eles. E2E: "desenhos…" em `cotas.spec.ts`.
 6. **Exemplo e primeiros passos** (`dominio/exemplo.ts`, `exportar/exemplo.ts`): "Conhecer com um
    exemplo" (`#/importar/exemplo`) importa um PCM inventado com uma aba de plano; a tela vazia
    mostra os 3 passos (importar → medir → backup). Ao trocar o exemplo pelo PCM real, a prévia

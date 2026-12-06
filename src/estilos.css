@@ -2381,6 +2381,13 @@ html:has(.foto-dialogo[open]) {
   cursor: crosshair;
 }
 
+/* Traço livre: o dedo desenha em vez de rolar a foto ampliada. */
+.foto-grande--tracando {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 /* Ampliada: 2,5× a largura da tela; rola com um dedo (sem pinça, que é difícil de luva). */
 .foto-area--zoom .foto-quadro {
   width: 250%;
@@ -2420,6 +2427,16 @@ html:has(.foto-dialogo[open]) {
   stroke: #000;
 }
 
+.marca-traco,
+.marca-aro {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.marca-cabeca {
+  stroke-linejoin: round;
+}
+
 .marca-ponta--pendente {
   fill: #ff6d00;
 }
@@ -2433,7 +2450,8 @@ html:has(.foto-dialogo[open]) {
 .foto-marcar .foto-marcar-instrucao,
 .foto-marcar .foto-marcar-erro,
 .foto-marcar .foto-marcar-medida,
-.foto-dialogo-acoes > .lista-cotas {
+.foto-dialogo-acoes > .lista-cotas,
+.foto-dialogo-acoes > .ferramentas {
   flex: 1 0 100%;
   margin: 0;
 }
@@ -2465,6 +2483,55 @@ html:has(.foto-dialogo[open]) {
 .foto-marcar-linha--rotulo {
   align-items: center;
   justify-content: space-between;
+}
+
+/* Ferramenta: quatro botões fixos, a escolhida cheia. */
+.ferramentas,
+.detalhe-circulo {
+  display: flex;
+  gap: 8px;
+}
+
+.foto-marcar .foto-marcar-instrucao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.foto-marcar-instrucao[hidden] {
+  display: none;
+}
+
+.foto-marcar-instrucao > p {
+  flex: 1;
+  margin: 0;
+}
+
+.foto-marcar-instrucao > .botao {
+  flex: none;
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+.foto-marcar-instrucao > .botao[aria-pressed='true'] {
+  border-color: var(--primaria);
+  background: var(--primaria);
+  color: var(--primaria-texto);
+}
+
+.ferramentas .botao,
+.detalhe-circulo .botao {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 4px;
+}
+
+.ferramentas .botao[aria-pressed='true'],
+.detalhe-circulo .botao[aria-pressed='true'] {
+  border-color: var(--primaria);
+  background: var(--primaria);
+  color: var(--primaria-texto);
 }
 
 /* P / M / G: três botões fixos (mais previsível de luva que um botão que alterna). */
