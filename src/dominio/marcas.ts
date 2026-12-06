@@ -16,6 +16,38 @@ export interface Marca {
   y2: number;
   /** Medida ou nota curta, opcional ("1510", "≈ 300", "folga"). */
   texto?: string;
+  /** Tamanho do texto na foto (P, M, G). Sem o campo: M. */
+  tamanho?: TamanhoDaMarca;
+}
+
+export type TamanhoDaMarca = 'p' | 'm' | 'g';
+export const TAMANHOS: readonly TamanhoDaMarca[] = ['p', 'm', 'g'];
+
+/**
+ * Uma cor por letra (A amarelo, B ciano…), sempre com contorno preto: lê sobre aço, concreto e
+ * céu, ao sol. A cor vem da letra, não da posição: apagar a B não muda a cor da C.
+ */
+export const CORES_DAS_MARCAS = [
+  '#ffd600', // amarelo
+  '#00e5ff', // ciano
+  '#ff4081', // rosa
+  '#76ff03', // verde
+  '#ff9100', // laranja
+  '#e040fb', // roxo
+  '#ffffff', // branco
+  '#448aff', // azul
+] as const;
+
+/** Tamanho da cota; valor desconhecido (backup de outra versão) vale M, sem recusar a foto. */
+export function tamanhoDaMarca(m: Marca | undefined): TamanhoDaMarca {
+  const t = m?.tamanho;
+  return t && TAMANHOS.includes(t) ? t : 'm';
+}
+
+export function corDaMarca(letra: string): string {
+  const i = LETRAS.indexOf(letra.charAt(0));
+  const volta = Number(letra.slice(1)) || 1;
+  return CORES_DAS_MARCAS[(Math.max(0, i) + (volta - 1) * 26) % CORES_DAS_MARCAS.length]!;
 }
 
 const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';

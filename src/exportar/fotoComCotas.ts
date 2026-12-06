@@ -49,7 +49,7 @@ export async function fotoComCotas(foto: Foto): Promise<Blob | null> {
       ctx.lineCap = 'round';
       for (const [cor, largura] of [
         ['#000', g.traco * 2.4],
-        ['#ffd600', g.traco],
+        [g.cor, g.traco],
       ] as const) {
         ctx.strokeStyle = cor;
         ctx.lineWidth = largura;
@@ -61,12 +61,16 @@ export async function fotoComCotas(foto: Foto): Promise<Blob | null> {
       for (const p of [g.a, g.b]) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, g.ponta, 0, 2 * Math.PI);
-        ctx.fillStyle = '#ffd600';
+        ctx.fillStyle = g.cor;
         ctx.fill();
         ctx.lineWidth = g.traco;
         ctx.strokeStyle = '#000';
         ctx.stroke();
       }
+    }
+    // Textos por último: a etiqueta nunca fica sob a linha de outra cota.
+    for (const m of foto.marcas) {
+      const g = geometria(m, imagem.width, imagem.height);
       ctx.font = `700 ${g.fonte}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -74,7 +78,7 @@ export async function fotoComCotas(foto: Foto): Promise<Blob | null> {
       ctx.lineWidth = g.fonte / 5;
       ctx.strokeStyle = '#000';
       ctx.strokeText(g.rotulo, g.etiqueta.x, g.etiqueta.y);
-      ctx.fillStyle = '#ffd600';
+      ctx.fillStyle = g.cor;
       ctx.fillText(g.rotulo, g.etiqueta.x, g.etiqueta.y);
     }
     return await t.paraBlob();

@@ -10,6 +10,7 @@ import {
   carregarDados,
   completarCroquis,
   gravarItemManual,
+  lerCopias,
   ItemComDados,
   DadosMudaramDuranteImportacao,
   gravarImportacao,
@@ -21,6 +22,8 @@ import {
 import { lerPcm, parseAba, type Linha } from '../../src/dominio/pcm/parser.ts';
 import { novoItemManual, ordemDoNovo, sufixoNovo } from '../../src/dominio/itemManual.ts';
 import { bytesDoExemplo } from '../../src/exportar/exemplo.ts';
+import { lerBackup } from '../../src/exportar/lerBackup.ts';
+import { trocarPcmDoZero } from '../../src/exportar/trocarDoZero.ts';
 import type { Pcm } from '../../src/dominio/tipos.ts';
 
 const FIXTURE = 'tests/fixtures/pcm-ficticio.xls';
@@ -479,16 +482,17 @@ describe('item criado em campo', () => {
   });
 });
 
-describe('trocar o PCM de exemplo pelo real', () => {
-  it('com "apagar o que medi no exemplo": medidas, notas e fotos saem; o retrato guarda', async () => {
+describe('trocar o PCM do zero', () => {
+  it('apaga medidas, notas e fotos; antes guarda uma cópia completa, com as fotos', async () => {
     await importar(lerPcm(bytesDoExemplo()), 'imp-ex');
     const dados = await carregarDados();
     const item = [...dados.itensPorEquipamento.values()].flat().find((i) => i.nome === 'TAPETE')!;
     await salvarMedicao(medicao(item.id, '600'));
+    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 9, 9])], { type: 'image/jpeg' });
     await salvarFoto({
       id: 'f1',
       alvoId: item.id,
-      blob: new Blob(['x']),
+      blob: jpeg,
       criadaEm: '',
       largura: 1,
       altura: 1,
@@ -496,24 +500,37 @@ describe('trocar o PCM de exemplo pelo real', () => {
 
     const pcm = lerPcm(readFileSync(FIXTURE));
     const previa = await previaImportacao(pcm, 'imp-real', { descartarDados: true });
-    expect(previa.plano.resumo).toMatchObject({ orfaosItens: 0, orfaosEquipamentos: 0 });
-    await gravarImportacao(
-      {
-        id: 'imp-real',
-        nomeArquivo: 'pcm-ficticio.xls',
-        importadaEm: '2026-12-05T10:00:00-03:00',
-        tamanho: 1,
-        abas: [],
-        arquivo: new Blob([readFileSync(FIXTURE)]),
-      },
-      previa,
-    );
+    // O caminho normal recusa: "do zero" só com a cópia.
+    const importacao = {
+      id: 'imp-real',
+      nomeArquivo: 'pcm-ficticio.xls',
+      importadaEm: '2026-12-06T10:00:00-03:00',
+      tamanho: 1,
+      abas: [],
+      arquivo: new Blob([readFileSync(FIXTURE)]),
+    };
+    await expect(gravarImportacao(importacao, previa)).rejects.toThrow();
+    expect((await carregarDados()).medicoes.size).toBe(1);
+
+    const { copia } = await trocarPcmDoZero(importacao, previa);
     const depois = await carregarDados();
     expect(depois.medicoes.size).toBe(0);
     expect(depois.fotosPorAlvo.size).toBe(0);
+    expect(depois.importacao?.nomeArquivo).toBe('pcm-ficticio.xls');
     expect(depois.equipamentos.some((e) => e.orfao)).toBe(false);
-    const retrato = await (await banco()).get('meta', 'retrato:imp-real');
-    expect((retrato?.valor as { medicoes: unknown[] }).medicoes).toHaveLength(1);
+    expect(depois.equipamentos).toHaveLength(15);
+
+    // A cópia restaura o exemplo como estava, com a foto (bytes iguais).
+    const [guardada] = await lerCopias();
+    expect(guardada?.criadaEm).toBe(copia?.criadaEm);
+    expect(guardada?.motivo).toBe('Antes de trocar o PCM do zero — pcm-ficticio.xls');
+    expect(guardada?.nome).toMatch(/^levantamento-backup-antes-de-trocar-o-pcm-/);
+    const lido = await lerBackup(guardada!.arquivo);
+    expect(lido.tudo.medicoes).toHaveLength(1);
+    expect(lido.tudo.fotos).toHaveLength(1);
+    expect(new Uint8Array(await lido.tudo.fotos[0]!.blob.arrayBuffer())).toEqual(
+      new Uint8Array([0xff, 0xd8, 9, 9]),
+    );
   });
 });
 

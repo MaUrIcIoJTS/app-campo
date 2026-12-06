@@ -71,3 +71,33 @@ describe('cotas na foto', () => {
     expect(await salvarMarcas('nao-existe', [m('A')])).toBeNull();
   });
 });
+
+describe('cores e tamanho das cotas', () => {
+  it('uma cor por letra, que não muda quando outra cota é apagada', async () => {
+    const { corDaMarca, CORES_DAS_MARCAS } = await import('../../src/dominio/marcas.ts');
+    expect(corDaMarca('A')).toBe(CORES_DAS_MARCAS[0]);
+    expect(corDaMarca('B')).not.toBe(corDaMarca('A'));
+    expect(new Set('ABCDEFGH'.split('').map(corDaMarca)).size).toBe(8);
+    expect(geometria(m('C'), 1600, 1200).cor).toBe(corDaMarca('C'));
+    expect(corDaMarca('A2')).not.toBe(corDaMarca('A'));
+  });
+
+  it('texto P < M < G, e M (sem o campo) menor que antes', () => {
+    const f = (tamanho?: 'p' | 'm' | 'g') =>
+      geometria({ ...m('A'), ...(tamanho && { tamanho }) }, 1600, 1200).fonte;
+    expect(f('p')).toBeLessThan(f());
+    expect(f()).toBe(f('m'));
+    expect(f('g')).toBeGreaterThan(f());
+    expect(f()).toBeLessThan(1600 / 16);
+    expect(geometria(m('A'), 200, 150).fonte).toBeGreaterThanOrEqual(12);
+  });
+
+  it('tamanho desconhecido (outra versão) não recusa a foto: vale M', async () => {
+    const { tamanhoDaMarca } = await import('../../src/dominio/marcas.ts');
+    const estranho = { ...m('A'), tamanho: 'xg' } as unknown as Marca;
+    expect(marcasValidas([{ ...m('A'), tamanho: 'g' }])).toBe(true);
+    expect(marcasValidas([estranho])).toBe(true);
+    expect(tamanhoDaMarca(estranho)).toBe('m');
+    expect(geometria(estranho, 1600, 1200).fonte).toBe(geometria(m('A'), 1600, 1200).fonte);
+  });
+});

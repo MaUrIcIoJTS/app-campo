@@ -212,7 +212,7 @@ test('backup offline → outro aparelho limpo → restaurar: medidas, observaç�
   expect(await linhasDoTexto(restaurar)).toBe(1);
   await restaurar.click();
   await expect(p2.getByText(/Backup restaurado/)).toBeVisible();
-  await expect(p2.getByText('Cópia de antes da restauração')).toHaveCount(0); // estava vazio
+  await expect(p2.getByText('Cópia automática')).toHaveCount(0); // estava vazio
   await p2.getByRole('link', { name: 'Ir para a lista' }).click();
   await expect(linhas(p2)).toHaveCount(15);
 
@@ -363,7 +363,7 @@ test('restaurar: backup inválido não apaga nada; o válido guarda antes uma c�
   await expect(page.getByRole('alert')).toHaveText(/não é um backup do app.*Nada foi alterado/);
   await semRolagemLateral(page);
   expect(await estadoDoBanco(page)).toEqual(antes);
-  await expect(page.getByText('Cópia de antes da restauração')).toHaveCount(0);
+  await expect(page.getByText('Cópia automática')).toHaveCount(0);
 
   // O válido: mostra o que entra e o que será trocado; guarda a cópia e restaura.
   // O celular tem medida mais nova que o backup: aviso vermelho e 2ª confirmação, com o
@@ -389,7 +389,7 @@ test('restaurar: backup inválido não apaga nada; o válido guarda antes uma c�
   ).toBe('Não, manter os dados deste celular');
   await page.getByRole('button', { name: 'Sim, trocar tudo pelo backup' }).click();
   await expect(page.getByText(/Backup restaurado/)).toBeVisible();
-  const copia = page.locator('section', { hasText: 'Cópia de antes da restauração' });
+  const copia = page.locator('section', { hasText: 'Cópia automática' });
   await expect(copia).toBeVisible();
   const baixada = await baixar(page, copia);
   expect(baixada.suggestedFilename()).toMatch(
@@ -410,7 +410,7 @@ test('restaurar: backup inválido não apaga nada; o válido guarda antes uma c�
   await page.getByRole('button', { name: 'Restaurar este backup' }).click();
   await expect(page.getByText(/Backup restaurado/)).toBeVisible();
   expect(await estadoDoBanco(page)).toEqual(antes); // o 999 voltou
-  await expect(page.getByText('Cópias de antes das restaurações')).toBeVisible();
+  await expect(page.getByText('Cópias automáticas')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restaurar esta cópia' })).toHaveCount(2);
   await semRolagemLateral(page);
 });

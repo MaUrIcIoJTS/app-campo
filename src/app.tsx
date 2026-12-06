@@ -10,6 +10,7 @@ import { TelaEquipamento } from './ui/TelaEquipamento.tsx';
 import { TelaExportar } from './ui/TelaExportar.tsx';
 import { TelaImportar } from './ui/TelaImportar.tsx';
 import { useRestaurando } from './exportar/restaurar.ts';
+import { useTrocandoDoZero } from './exportar/trocando.ts';
 import { procurarAtualizacaoAoVoltar } from './ui/atualizacao.ts';
 import { guardarFiltros, lerFiltros, TelaLista, type Filtros } from './ui/TelaLista.tsx';
 import { useTema } from './ui/tema.ts';
@@ -27,6 +28,8 @@ export function App() {
   const rota = useRota();
   // Restaurando: só a tela de restaurar (sair e medir agora seria apagado pela restauração).
   const restaurando = useRestaurando();
+  // Troca do PCM do zero em andamento: fica na tela de importar (voltar não sai dela).
+  const trocando = useTrocandoDoZero();
   const [tema, trocarTema] = useTema();
   // O Android recarrega a página depois da câmera: o filtro da lista volta igual.
   const [filtros, setFiltros] = useState<Filtros>(lerFiltros);
@@ -69,9 +72,9 @@ export function App() {
 
   return (
     <ProvedorDados>
-      {rota.tela === 'importar' ? (
+      {rota.tela === 'importar' || trocando ? (
         <TelaImportar
-          exemplo={rota.exemplo}
+          exemplo={rota.tela === 'importar' && rota.exemplo}
           onImportado={(mensagem) => {
             setAviso({ texto: mensagem, tela: 'lista' });
             voltarPara(rotas.lista);

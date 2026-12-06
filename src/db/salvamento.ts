@@ -145,6 +145,10 @@ const algoPendente = () => [...outrasPendencias].some((f) => f());
 /** Alguma operação crítica (foto ou cota gravando, importação) ainda não terminou. */
 export const emOperacaoCritica = () => operacoesCriticas > 0 || algoPendente();
 
+/** Idem, sem contar as `proprias` (quem pergunta está dentro de `semRecarregarDurante`). */
+export const outraOperacaoCritica = (proprias: number) =>
+  operacoesCriticas > proprias || algoPendente();
+
 /** Descarrega a fila e diz se é seguro recarregar o app (nada pendente, nada em andamento). */
 export async function prontoParaRecarregar(
   fila: FilaDeGravacao = filaDeGravacao,

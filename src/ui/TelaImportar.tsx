@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Pcm } from '../dominio/tipos.ts';
 import {
+  COPIAS_MANTIDAS,
   DadosMudaramDuranteImportacao,
   gravarImportacao,
+  lerCopias,
   previaImportacao,
   type ImportacaoResumo,
   type PreviaImportacao,
@@ -29,6 +31,7 @@ type Etapa =
   | { etapa: 'lendo'; nome: string }
   | Previa
   | { etapa: 'gravando' }
+  | { etapa: 'copiando'; feitas: number; total: number }
   | { etapa: 'erro'; mensagem: string };
 
 const ACEITA =
@@ -59,6 +62,8 @@ export function TelaImportar({
   const { dados, recarregar } = useDados();
   const [estado, setEstado] = useState<Etapa>({ etapa: 'escolher' });
   const erro = (mensagem: string) => setEstado({ etapa: 'erro', mensagem });
+  const pedidoDescartar = useRef(0);
+  const [recalculando, setRecalculando] = useState(false);
 
   const pediuExemplo = useRef(false);
   useEffect(() => {
@@ -141,31 +146,50 @@ export function TelaImportar({
     await filaDeGravacao.descarregar(); // de novo: pode ter chegado edição de outra janela
     if (filaDeGravacao.pendentes() > 0 || registrosNoDiario().length > 0 || emOperacaoCritica())
       return erro(ERRO.pendente);
+    const importacao = {
+      id: e.id,
+      nomeArquivo: e.arquivo.name,
+      importadaEm: new Date().toISOString(),
+      tamanho: e.arquivo.size,
+      abas: e.pcm.abas.map((a) => a.nome),
+      arquivo: e.arquivo,
+    };
     try {
-      await semRecarregarDurante(() =>
-        gravarImportacao(
-          {
-            id: e.id,
-            nomeArquivo: e.arquivo.name,
-            importadaEm: new Date().toISOString(),
-            tamanho: e.arquivo.size,
-            abas: e.pcm.abas.map((a) => a.nome),
-            arquivo: e.arquivo,
-          },
-          e.previa,
-        ),
-      );
+      if (e.previa.descartarDados) {
+        // Do zero: cópia completa (com fotos) e troca, pelo caminho da restauração.
+        const { trocarPcmDoZero } = await import('../exportar/trocarDoZero.ts');
+        const { copia } = await trocarPcmDoZero(importacao, e.previa, (etapa) => setEstado(etapa));
+        await recarregar();
+        onImportado(
+          `PCM trocado do zero: ${e.previa.plano.resumo.equipamentos} equipamentos.${copia ? ' Cópia do anterior em “Restaurar backup”.' : ''}`,
+        );
+        return;
+      }
+      await semRecarregarDurante(() => gravarImportacao(importacao, e.previa));
       await recarregar();
       onImportado(`PCM importado: ${e.previa.plano.resumo.equipamentos} equipamentos.`);
     } catch (falha) {
       console.error(falha);
-      erro(falha instanceof DadosMudaramDuranteImportacao ? ERRO.mudou : ERRO.gravar);
+      erro(
+        falha instanceof DadosMudaramDuranteImportacao
+          ? ERRO.mudou
+          : falha instanceof Error && falha.name === 'ErroAoRestaurar'
+            ? falha.message
+            : ERRO.gravar,
+      );
     }
   }
 
   return (
     <>
-      <Topo voltar={{ href: rotas.lista, rotulo: 'Lista' }} />
+      {/* Gravando ou copiando: sem "voltar" (medir agora poderia ser apagado pela troca). */}
+      <Topo
+        voltar={
+          estado.etapa === 'gravando' || estado.etapa === 'copiando'
+            ? undefined
+            : { href: rotas.lista, rotulo: 'Lista' }
+        }
+      />
       <main class="tela">
         <h1 class="titulo-tela">{dados?.importacao ? 'Trocar o PCM' : 'Importar PCM'}</h1>
 
@@ -174,7 +198,8 @@ export function TelaImportar({
             {dados?.importacao ? (
               <p>
                 PCM atual: <strong>{dados.importacao.nomeArquivo}</strong>, de{' '}
-                {dataCurta(dados.importacao.importadaEm)}. Suas medidas e fotos são mantidas.
+                {dataCurta(dados.importacao.importadaEm)}. Suas medidas e fotos são mantidas (ou, na
+                prévia, você escolhe começar do zero).
               </p>
             ) : (
               <p>Escolha a planilha do PCM (.xls ou .xlsx). Os dados ficam só neste aparelho.</p>
@@ -206,20 +231,42 @@ export function TelaImportar({
             estado={estado}
             atual={dados?.importacao ?? null}
             onConfirmar={confirmar}
-            onDescartar={(descartarDados) =>
+            recalculando={recalculando}
+            onDescartar={(descartarDados) => {
+              // Só vale a resposta do último toque, e só se a prévia ainda está na tela.
+              const n = ++pedidoDescartar.current;
+              setRecalculando(true);
               void previaImportacao(estado.pcm, estado.id, { descartarDados })
-                .then((previa) => setEstado({ ...estado, previa }))
+                .then((previa) => {
+                  if (n !== pedidoDescartar.current) return;
+                  setEstado((atual) =>
+                    atual.etapa === 'previa' && atual.id === estado.id
+                      ? { ...atual, previa }
+                      : atual,
+                  );
+                })
                 .catch((e: unknown) => {
                   console.error(e);
-                  erro(ERRO.aparelho);
+                  if (n === pedidoDescartar.current) erro(ERRO.aparelho);
                 })
-            }
+                .finally(() => {
+                  if (n === pedidoDescartar.current) setRecalculando(false);
+                });
+            }}
           />
         )}
 
         {estado.etapa === 'gravando' && (
           <p class="cartao" role="status">
             Gravando no aparelho… não feche o app.
+          </p>
+        )}
+
+        {estado.etapa === 'copiando' && (
+          <p class="cartao" role="status">
+            {estado.total > 0
+              ? `Guardando cópia do que está no celular… ${estado.feitas} de ${estado.total} fotos. Não feche o app.`
+              : 'Guardando cópia do que está no celular… não feche o app.'}
           </p>
         )}
 
@@ -260,14 +307,49 @@ function BotaoArquivo({
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
+/**
+ * Para a troca do zero: quanto a cópia deve ocupar (o que o app usa hoje, pelo navegador) e
+ * qual cópia antiga sai (o app guarda só `COPIAS_MANTIDAS`). Sem estimativa: só não mostra.
+ */
+function useEspacoDaCopia(ativo: boolean): { mb: number | null; sai: string | null } | null {
+  const [r, setR] = useState<{ mb: number | null; sai: string | null } | null>(null);
+  useEffect(() => {
+    if (!ativo) return setR(null);
+    let vivo = true;
+    void (async () => {
+      let mb: number | null = null;
+      try {
+        const uso = (await navigator.storage?.estimate?.())?.usage;
+        if (typeof uso === 'number' && uso > 0) mb = Math.max(1, Math.round(uso / 1_048_576));
+      } catch {
+        // sem estimativa
+      }
+      let sai: string | null = null;
+      try {
+        const copias = await lerCopias(); // da mais nova para a mais velha
+        if (copias.length >= COPIAS_MANTIDAS) sai = copias.at(-1)!.criadaEm;
+      } catch {
+        // sem cópias legíveis: nada a avisar
+      }
+      if (vivo) setR({ mb, sai });
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [ativo]);
+  return r;
+}
+
 function Previa({
   estado,
   atual,
+  recalculando,
   onConfirmar,
   onDescartar,
 }: {
   estado: Previa;
   atual: ImportacaoResumo | null;
+  recalculando: boolean;
   onConfirmar: (e: Previa) => void;
   onDescartar: (descartar: boolean) => void;
 }) {
@@ -275,6 +357,12 @@ function Previa({
   const { existentes, plano } = previa;
   const { resumo } = plano;
   const temDados = existentes.medicoes + existentes.fotos + existentes.notas > 0;
+  const doZero = !!previa.descartarDados;
+  // A caixa responde na hora; o resto da prévia (e o botão) segue `doZero` quando recalcula.
+  const [marcado, setMarcado] = useState(doZero);
+  const [confirmandoZero, setConfirmandoZero] = useState(false);
+  const espaco = useEspacoDaCopia(doZero);
+  const oQueApaga = `${plural(existentes.medicoes, 'item medido', 'itens medidos')}, ${plural(existentes.fotos, 'foto', 'fotos')} e ${plural(existentes.notas, 'observação', 'observações')}`;
   const avisos = [
     ...pcm.abas.flatMap((a) => a.avisos.map((t) => `${a.nome}: ${t}`)),
     ...(pcm.avisos ?? []),
@@ -342,22 +430,44 @@ function Previa({
         </div>
       )}
 
-      {temDados && estado.doExemplo && (
+      {temDados && (
         <label class="aviso aviso--bloco previa-exemplo">
           <input
             type="checkbox"
-            checked={!!previa.descartarDados}
-            onChange={(e) => onDescartar(e.currentTarget.checked)}
+            checked={marcado}
+            onChange={(e) => {
+              setMarcado(e.currentTarget.checked);
+              setConfirmandoZero(false);
+              onDescartar(e.currentTarget.checked);
+            }}
           />
           <span>
-            <strong>Apagar o que medi e fotografei no exemplo</strong> (
-            {plural(existentes.medicoes, 'item medido', 'itens medidos')},{' '}
-            {plural(existentes.fotos, 'foto', 'fotos')}). Desmarcado, fica como “Fora do PCM atual”.
-            {previa.descartarDados && existentes.fotos > 0 && (
-              <strong> As fotos do exemplo são apagadas sem volta.</strong>
-            )}
+            <strong>
+              {estado.doExemplo
+                ? 'Apagar o que medi e fotografei no exemplo'
+                : 'Começar do zero: apagar as medidas, fotos e observações do PCM anterior'}
+            </strong>{' '}
+            ({oQueApaga}).{' '}
+            {doZero
+              ? 'Antes de apagar, o app guarda uma cópia completa, com as fotos, em “Restaurar backup”.'
+              : 'Desmarcado, tudo continua no aparelho.'}
           </span>
         </label>
+      )}
+
+      {doZero && espaco && (espaco.mb !== null || espaco.sai) && (
+        <div class="aviso aviso--bloco">
+          {espaco.mb !== null && (
+            <p>A cópia ocupa cerca de {espaco.mb} MB no celular até você apagá-la.</p>
+          )}
+          {espaco.sai && (
+            <p>
+              <strong>O app guarda só {COPIAS_MANTIDAS} cópias:</strong> a de{' '}
+              {dataCurta(espaco.sai)} vai ser apagada. Se precisar dela,{' '}
+              <a href={rotas.restaurar}>baixe antes em “Restaurar backup”</a>.
+            </p>
+          )}
+        </div>
       )}
 
       {temDados && !previa.descartarDados && (
@@ -383,15 +493,44 @@ function Previa({
         </div>
       )}
 
-      <div class="acoes acoes--pilha">
-        <button type="button" class="botao botao--grande" onClick={() => onConfirmar(estado)}>
-          {atual ? 'Trocar o PCM' : 'Importar'} (
-          {plural(resumo.equipamentos, 'equipamento', 'equipamentos')})
-        </button>
-        <a class="botao botao--secundario" href={rotas.lista}>
-          Cancelar
-        </a>
-      </div>
+      {confirmandoZero && doZero ? (
+        // "Não, manter" no lugar do botão: um segundo toque no mesmo lugar não apaga nada.
+        <div class="acoes acoes--pilha" role="group" aria-label="Confirmar a troca do zero">
+          <button
+            type="button"
+            class="botao botao--grande botao--secundario"
+            onClick={() => setConfirmandoZero(false)}
+          >
+            Não, manter as medidas
+          </button>
+          <p class="aviso aviso--bloco aviso--perigo">
+            Apagar {oQueApaga} deste celular e trocar o PCM? Fica uma cópia em “Restaurar backup”.
+          </p>
+          <button
+            type="button"
+            class="botao botao--perigo"
+            disabled={recalculando}
+            onClick={() => onConfirmar(estado)}
+          >
+            Sim, apagar e trocar
+          </button>
+        </div>
+      ) : (
+        <div class="acoes acoes--pilha">
+          <button
+            type="button"
+            class="botao botao--grande"
+            disabled={recalculando}
+            onClick={() => (doZero ? setConfirmandoZero(true) : onConfirmar(estado))}
+          >
+            {doZero ? 'Trocar do zero' : atual ? 'Trocar o PCM' : 'Importar'} (
+            {plural(resumo.equipamentos, 'equipamento', 'equipamentos')})
+          </button>
+          <a class="botao botao--secundario" href={rotas.lista}>
+            Cancelar
+          </a>
+        </div>
+      )}
     </section>
   );
 }
